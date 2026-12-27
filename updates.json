@@ -3,9 +3,9 @@
     "ai-sidebar@zotero-local": {
       "updates": [
         {
-          "version": "3.8.6",
-          "update_link": "https://github.com/isjsnsi/zotero-ai-sidebar/releases/download/v3.8.6/zotero-ai-sidebar.xpi",
-          "update_hash": "sha256:7333a4928993c693b0ff1761188d55f67fdbb8bff21ab2fb8ed28b7988846140",
+          "version": "3.8.8",
+          "update_link": "https://github.com/isjsnsi/zotero-ai-sidebar/releases/download/v3.8.8/zotero-ai-sidebar.xpi",
+          "update_hash": "sha256:304124c850ee053493ba8906baad49cf0503921f4d923b067f15f266840ceaea",
           "applications": {
             "zotero": {
               "strict_min_version": "10.0",

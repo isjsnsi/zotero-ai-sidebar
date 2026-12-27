@@ -258,11 +258,11 @@ this.SidebarNotes = (() => {
     const formulas = [];
     const stash = value => "\u0000MATH" + (formulas.push(value) - 1) + "\u0000";
     html = html
-      .replace(/<pre>((?:\$\$|\\\[|\\begin\{)[\s\S]*?)<\/pre>/g, (match, inner) => {
+      .replace(/<pre(?:\s+class="math")?>((?:\$\$|\\\[|\\begin\{)[\s\S]*?)<\/pre>/g, (match, inner) => {
         const math = mathFromMarkup(inner);
         return "\n" + stash(mathToText(math.source, true)) + "\n";
       })
-      .replace(/<code>((?:\$[\s\S]*?\$|\\\([\s\S]*?\\\)))<\/code>/g, (match, inner) => {
+      .replace(/<span class="math">((?:\$[\s\S]*?\$|\\\([\s\S]*?\\\)))<\/span>/g, (match, inner) => {
         const math = mathFromMarkup(inner);
         return stash(mathToText(math.source, false));
       });
@@ -333,5 +333,9 @@ this.SidebarNotes = (() => {
     };
   }
 
-  return { escapeHTML, titleFrom, build, plainText, mathToText, notePosition, annotation };
+  function markerComment(title) {
+    return escapeHTML("条目笔记：" + (String(title || "").trim() || "AI 回答"));
+  }
+
+  return { escapeHTML, titleFrom, build, plainText, mathToText, notePosition, annotation, markerComment };
 })();

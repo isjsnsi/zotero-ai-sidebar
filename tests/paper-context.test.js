@@ -12,12 +12,12 @@ function fakeItem(fields, creators = [], extra = {}) {
 
 test("reads parent-paper metadata instead of the PDF attachment", () => {
   const parent = fakeItem({
-    title: "TextFuse:\n Text Information Guided Infrared and Visible Image Fusion",
+    title: "Example Paper:\n A Study of Image Fusion Methods",
     year: "2026",
-    publicationTitle: "IEEE Transactions on Image Processing",
-    DOI: "10.1109/TIP.2026.123456",
+    publicationTitle: "Journal of Example Research",
+    DOI: "10.1000/example.2026",
   }, [
-    { firstName: "Wei", lastName: "Lv" },
+    { firstName: "A.", lastName: "Author" },
     { name: "Vision Research Group", fieldMode: 1 },
     { firstName: "", lastName: "张三", fieldMode: 1 },
   ], { itemType: "journalArticle", key: "PAPER123" });
@@ -27,13 +27,13 @@ test("reads parent-paper metadata instead of the PDF attachment", () => {
     getField: () => "fulltext.pdf",
   };
   assert.deepEqual(PaperContext.paperFromItem(attachment), {
-    title: "TextFuse: Text Information Guided Infrared and Visible Image Fusion",
-    creators: ["Wei Lv", "Vision Research Group", "张三"],
+    title: "Example Paper: A Study of Image Fusion Methods",
+    creators: ["A. Author", "Vision Research Group", "张三"],
     year: "2026",
-    publication: "IEEE Transactions on Image Processing",
+    publication: "Journal of Example Research",
     itemType: "journalArticle",
     itemKey: "PAPER123",
-    doi: "10.1109/TIP.2026.123456",
+    doi: "10.1000/example.2026",
   });
 });
 
@@ -63,13 +63,13 @@ test("leaves ordinary prompts untouched when no paper is active", () => {
 
 test("adds the paper as structured reference data and round-trips the question", () => {
   const paper = {
-    title: "TextFuse: Text Information Guided Fusion",
-    creators: ["Wei Lv", "张三"],
+    title: "Example Paper: A Study of Image Fusion Methods",
+    creators: ["A. Author", "张三"],
     year: "2026",
-    publication: "IEEE Transactions on Image Processing",
+    publication: "Journal of Example Research",
     itemType: "journalArticle",
     itemKey: "PAPER123",
-    doi: "10.1109/TIP.2026.123456",
+    doi: "10.1000/example.2026",
   };
   const question = "本文的 Fi 是怎么算的？\n请给出公式。";
   const prompt = PaperContext.buildPrompt(question, paper);
@@ -152,7 +152,7 @@ test("hides the paper prompt envelope while DSH is still generating a session ti
   assert.equal(PaperContext.displayTitle("<zotero_paper_context> The JSON below is"), "");
   assert.equal(PaperContext.displayTitle("<zotero_paper_context>"), "");
   assert.equal(PaperContext.displayTitle("The JSON below is Zotero metadata for the paper"), "");
-  assert.equal(PaperContext.displayTitle("  TextFuse: guided image fusion  "), "TextFuse: guided image fusion");
+  assert.equal(PaperContext.displayTitle("  Example Paper: guided image fusion  "), "Example Paper: guided image fusion");
   assert.equal(PaperContext.displayTitle(undefined), "");
 });
 

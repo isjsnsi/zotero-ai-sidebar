@@ -10,6 +10,8 @@ function startup({ id, rootURI, version }) {
   addonVersion = version || "";
   Zotero.Reader.registerEventListener("renderTextSelectionPopup", renderSelectionAction, id);
   Zotero.Reader.registerEventListener("createViewContextMenu", addSelectionMenuItem, id);
+  Zotero.Reader.registerEventListener("renderSidebarAnnotationHeader", renderAnnotationNoteHeader, id);
+  Zotero.Reader.registerEventListener("createAnnotationContextMenu", addAnnotationNoteMenuItem, id);
   for (const window of Zotero.getMainWindows()) {
     mountSidebar(window, rootURI);
   }
@@ -27,6 +29,8 @@ function onMainWindowUnload({ window }) {
 function shutdown() {
   Zotero.Reader.unregisterEventListener("renderTextSelectionPopup", renderSelectionAction);
   Zotero.Reader.unregisterEventListener("createViewContextMenu", addSelectionMenuItem);
+  Zotero.Reader.unregisterEventListener("renderSidebarAnnotationHeader", renderAnnotationNoteHeader);
+  Zotero.Reader.unregisterEventListener("createAnnotationContextMenu", addAnnotationNoteMenuItem);
   for (const sidebar of sidebars.values()) sidebar.destroy();
   sidebars.clear();
   web?.destroy();
@@ -92,6 +96,153 @@ function addSelectionMenuItem({ reader, append }) {
   if (!text) return;
   append({ label: sidebar.label, onCommand: () => sidebar.send(text) });
   if (sidebar.codex) append({ label: "把选段带入 Codex 桌面端", onCommand: () => sidebar.codex(text) });
+}
+
+const annotationNoteLinks = new Map();
+const preloadedNoteAttachments = new Set();
+
+function linkCacheKey(libraryID, annotationKey) {
+  return libraryID + "/" + annotationKey;
+}
+
+function cachedAnnotationItem(attachment, annotationKey) {
+  try {
+    const annotation = Zotero.Items.getByLibraryAndKey(attachment.libraryID, annotationKey);
+    if (annotation?.isAnnotation?.()) return annotation;
+  } catch {
+    // The annotation item is lazily loaded from the database.
+  }
+  try {
+    return attachment.getAnnotations(true).find(item => item.key === annotationKey) || null;
+  } catch {
+    return null;
+  }
+}
+
+function linkedNoteKeys(attachmentID, annotationKey) {
+  try {
+    const attachment = Zotero.Items.get(attachmentID);
+    if (!attachment || !annotationKey) return null;
+    const key = linkCacheKey(attachment.libraryID, annotationKey);
+    const cached = annotationNoteLinks.get(key);
+    if (cached?.length) return cached;
+    const annotation = cachedAnnotationItem(attachment, annotationKey);
+    if (!annotation?.isAnnotation?.()) return null;
+    const keys = annotation.relatedItems;
+    if (Array.isArray(keys) && keys.length) {
+      annotationNoteLinks.set(key, keys);
+      return keys;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function relatedNoteKeys(annotation) {
+  try {
+    return annotation.relatedItems || [];
+  } catch {
+    await annotation.loadDataType("relations");
+    return annotation.relatedItems || [];
+  }
+}
+
+async function preloadAnnotationNoteLinks(attachmentID) {
+  if (!attachmentID || preloadedNoteAttachments.has(attachmentID)) return;
+  preloadedNoteAttachments.add(attachmentID);
+  try {
+    const attachment = Zotero.Items.get(attachmentID);
+    if (!attachment?.isAttachment?.()) return;
+    let annotations = [];
+    try {
+      annotations = attachment.getAnnotations(true);
+    } catch {
+      await attachment.loadDataType("childItems");
+      annotations = attachment.getAnnotations(true);
+    }
+    for (const annotation of annotations) {
+      if (!annotation?.isAnnotation?.()) continue;
+      try {
+        const keys = await relatedNoteKeys(annotation);
+        if (keys.length) annotationNoteLinks.set(linkCacheKey(attachment.libraryID, annotation.key), keys);
+      } catch {
+        // Ignore single unreadable annotations.
+      }
+    }
+  } catch {
+    preloadedNoteAttachments.delete(attachmentID);
+  }
+}
+
+async function linkedNoteFor(attachment, annotationKey) {
+  let annotation = cachedAnnotationItem(attachment, annotationKey);
+  if (!annotation) {
+    const id = Zotero.Items.getIDFromLibraryAndKey(attachment.libraryID, annotationKey);
+    if (id) annotation = await Zotero.Items.getAsync(id);
+  }
+  if (!annotation?.isAnnotation?.()) return null;
+  for (const key of await relatedNoteKeys(annotation)) {
+    const id = Zotero.Items.getIDFromLibraryAndKey(attachment.libraryID, key);
+    if (!id) continue;
+    const note = await Zotero.Items.getAsync(id);
+    if (note?.isNote?.() && !note.deleted) return note;
+  }
+  return null;
+}
+
+async function openAnnotationNote(reader, annotationKey) {
+  try {
+    const attachment = Zotero.Items.get(reader?.itemID);
+    if (!attachment) return;
+    const note = await linkedNoteFor(attachment, annotationKey);
+    if (note) await Zotero.Notes.open(note.id);
+  } catch (error) {
+    Zotero.logError?.(error);
+  }
+}
+
+function renderAnnotationNoteHeader({ reader, doc, params, append }) {
+  hookAnnotationNotePopup(reader);
+  const annotation = params?.annotation;
+  if (!annotation?.id || !linkedNoteKeys(reader?.itemID, annotation.id)) return;
+  const action = doc.createElement("button");
+  action.type = "button";
+  action.textContent = "打开条目笔记";
+  action.addEventListener("click", event => {
+    event.stopPropagation();
+    void openAnnotationNote(reader, annotation.id);
+  });
+  append(action);
+}
+
+function addAnnotationNoteMenuItem({ reader, params, append }) {
+  const id = (params?.ids || []).find(item => linkedNoteKeys(reader?.itemID, item));
+  if (!id) return;
+  append({ label: "打开条目笔记", onCommand: () => { void openAnnotationNote(reader, id); } });
+}
+
+const hookedNotePopups = new WeakSet();
+
+function hookAnnotationNotePopup(reader) {
+  void preloadAnnotationNoteLinks(reader?.itemID);
+  try {
+    const view = reader?._internalReader?._lastView;
+    const options = view?._options;
+    if (!options || typeof options.onSetAnnotationPopup !== "function" || hookedNotePopups.has(options)) return;
+    const original = options.onSetAnnotationPopup;
+    options.onSetAnnotationPopup = popup => {
+      const annotation = popup?.annotation;
+      if (annotation?.type === "note" && annotation.id && linkedNoteKeys(reader.itemID, annotation.id)) {
+        void openAnnotationNote(reader, annotation.id);
+        return;
+      }
+      return original.call(options, popup);
+    };
+    hookedNotePopups.add(options);
+  } catch {
+    // The sidebar and context-menu entry points remain available if the view is not hookable.
+  }
 }
 
 function mountSidebar(window, rootURI) {
@@ -960,6 +1111,7 @@ function mountSidebar(window, rootURI) {
     const tabs = window.Zotero_Tabs || Zotero.getMainWindow()?.Zotero_Tabs;
     const reader = tabs?.selectedType === "reader" ? Zotero.Reader.getByTabID(tabs.selectedID) : null;
     activeReader = reader;
+    hookAnnotationNotePopup(reader);
     activePaper = runtime.PaperContext.paperFromReader(reader);
     updatePaperContext();
   }
@@ -1066,15 +1218,26 @@ function mountSidebar(window, rootURI) {
     if (control?.disabled) return;
     if (control) control.disabled = true;
     try {
-      const json = runtime.SidebarNotes.annotation({
+      const notes = runtime.SidebarNotes;
+      const rendered = notes.build(source, runtime.renderMarkdownNote);
+      const note = new Zotero.Item("note");
+      note.libraryID = attachment.libraryID;
+      const parentID = target?.id || attachment.parentItemID || false;
+      if (parentID) note.parentID = parentID;
+      note.setNote(rendered.html);
+      await note.saveTx();
+      const json = notes.annotation({
         key: Zotero.DataObjectUtilities.generateKey(),
         anchor,
-        comment: runtime.SidebarNotes.plainText(source, runtime.renderMarkdownNote),
+        comment: notes.markerComment(rendered.title),
       });
-      await Zotero.Annotations.saveFromJSON(attachment, json);
-      if (!destroyed) showStatus("已保存为 PDF 笔记，可在论文页面点击查看。");
+      const annotation = await Zotero.Annotations.saveFromJSON(attachment, json);
+      annotation.addRelatedItem(note);
+      await annotation.saveTx();
+      annotationNoteLinks.set(linkCacheKey(attachment.libraryID, json.key), [note.key]);
+      if (!destroyed) showStatus("已保存为条目笔记，并在论文对应位置加了标记；点击标记或侧栏的「打开条目笔记」即可查看。");
     } catch (error) {
-      if (!destroyed) showStatus(error.message || "保存 PDF 笔记失败。", "error");
+      if (!destroyed) showStatus(error.message || "保存条目笔记失败。", "error");
     } finally {
       if (control) control.disabled = false;
     }
@@ -1103,7 +1266,7 @@ function mountSidebar(window, rootURI) {
     message._anchor = anchor || null;
     if (author !== "你") {
       const actions = element("div", "codex-message-actions");
-      const saveNote = button("存为 PDF 笔记", () => { void saveReplyAsNote(message); }, "把这条回答存为论文 PDF 中可以点开的笔记");
+      const saveNote = button("存为条目笔记", () => { void saveReplyAsNote(message); }, "把这条回答存为论文的条目笔记，并在 PDF 对应位置加标记");
       saveNote.classList.add("codex-save-note");
       saveNote.hidden = !message._source.trim();
       actions.append(saveNote);

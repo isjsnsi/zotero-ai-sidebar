@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Zotero AI 侧栏",
-  "version": "3.8.6",
+  "version": "3.8.8",
   "description": "从 Zotero 连接本机 DSH 和 Codex 的工作区、模型、会话及原生界面。",
   "author": "isjsnsi",
   "applications": {

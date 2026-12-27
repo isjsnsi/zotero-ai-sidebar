@@ -24,11 +24,15 @@ test("note HTML renders headings, lists, tables and links while escaping raw mar
   assert.match(html, /<a href="https:\/\/example\.com\/a\?b=1&amp;c=2">安全链接<\/a>/);
 });
 
-test("note HTML keeps formulas as LaTeX source and never emits active script content", () => {
+test("note HTML stores formulas in Zotero's native math markup and never emits active script content", () => {
   const { renderMarkdownNote } = loadMarkdown();
-  const html = renderMarkdownNote("行内 $x^2$ 与\n\n$$\n\\frac{a}{b} <b>\n$$\n\n```\n<script>alert(1)</script>\n```\n\n<div onclick=x>raw</div>");
-  assert.match(html, /<code>\$x\^2\$<\/code>/);
-  assert.match(html, /<pre>\$\$\\frac\{a\}\{b\} &lt;b&gt;\$\$<\/pre>/);
+  const html = renderMarkdownNote("行内 $x^2$ 与 \\(y\\)\n\n$$\n\\frac{a}{b} <b>\n$$\n\n\\[z\\]\n\n```math\na^2+b^2\n```\n\n```\n<script>alert(1)</script>\n```\n\n<div onclick=x>raw</div>");
+  assert.match(html, /<span class="math">\$x\^2\$<\/span>/);
+  assert.match(html, /<span class="math">\$y\$<\/span>/);
+  assert.match(html, /<pre class="math">\$\$\\frac\{a\}\{b\} &lt;b&gt;\$\$<\/pre>/);
+  assert.match(html, /<pre class="math">\$\$z\$\$<\/pre>/);
+  assert.match(html, /<pre class="math">\$\$a\^2\+b\^2\$\$<\/pre>/);
+  assert.match(html, /<pre><code>&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.equal(html.includes("<script"), false);
   assert.equal(html.includes("<div onclick"), false);
@@ -146,4 +150,11 @@ test("PDF note annotation carries a note payload with a valid sort index", () =>
   assert.equal(fromPage.comment, "第一行\n\n第二行");
   assert.throws(() => notes.annotation({ key: "", anchor: { pageIndex: 0 }, comment: "x" }), /缺少 PDF 笔记标识/);
   assert.throws(() => notes.annotation({ key: "K", anchor: { pageIndex: 0 }, comment: "  " }), /还没有可保存/);
+});
+
+test("PDF marker comment carries the linked note title as escaped text", () => {
+  const { SidebarNotes: notes } = loadMarkdown();
+  assert.equal(notes.markerComment("示例论文网络结构"), "条目笔记：示例论文网络结构");
+  assert.equal(notes.markerComment("A <b> & B"), "条目笔记：A &lt;b&gt; &amp; B");
+  assert.equal(notes.markerComment("   "), "条目笔记：AI 回答");
 });
