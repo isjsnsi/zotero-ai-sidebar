@@ -8,6 +8,7 @@ const DshStream = (() => {
     let phase = "idle";
     let seen = new Set();
     let recovered = false;
+    let hadTool = false;
 
     function freshAttempt(id) {
       attemptId = id || null;
@@ -15,12 +16,26 @@ const DshStream = (() => {
       phase = "thinking";
       seen = new Set();
       recovered = false;
+      hadTool = false;
     }
 
     function setPhase(next) {
       if (next === phase) return null;
       phase = next;
       return { kind: "phase", phase };
+    }
+
+    function isToolChunk(chunk) {
+      if (!chunk || typeof chunk.type !== "string") return false;
+      if (chunk.type.startsWith("tool")) return true;
+      if (chunk.type === "block-start" && chunk.blockType === "tool-call") return true;
+      return chunk.type === "block-end" && chunk.block?.type === "tool-call";
+    }
+
+    function streamHadTool(stream) {
+      return Array.isArray(stream) && stream.some(record => record?.type === "tool-call-chunks" ||
+        (record?.type === "chunk" && (record.chunk?.type === "tool-call-delta" ||
+          record.chunk?.block?.type === "tool-call")));
     }
 
     function acceptSnapshot(value) {
@@ -35,6 +50,7 @@ const DshStream = (() => {
       if (!text) {
         freshAttempt(id);
         if (baselineSeen) seen = baselineSeen;
+        hadTool = streamHadTool(active.stream);
         recovered = true;
         return { kind: "recover", phase };
       }
@@ -43,12 +59,14 @@ const DshStream = (() => {
         // attempt's preview was still on screen. Tell the UI to drop it.
         freshAttempt(id);
         if (baselineSeen) seen = baselineSeen;
+        hadTool = streamHadTool(active.stream);
         recovered = true;
         return { kind: "start", reset: true, phase };
       }
       // We already hold earlier deltas for this attempt. Keep them until the
       // complete durable message replaces the preview.
       if (baselineSeen) seen = baselineSeen;
+      if (streamHadTool(active.stream)) hadTool = true;
       return null;
     }
 
@@ -92,6 +110,10 @@ const DshStream = (() => {
         }
         const chunk = frame.chunk;
         if (!chunk || typeof chunk !== "object") return null;
+        if (isToolChunk(chunk)) {
+          hadTool = true;
+          return mark(setPhase("tool") || { kind: "activity" });
+        }
         if (chunk.type === "text-delta") {
           if (typeof chunk.text !== "string" || !chunk.text) return null;
           text += chunk.text;
@@ -102,15 +124,32 @@ const DshStream = (() => {
           // Reasoning is useful as a progress signal only. Never return its text.
           return mark(setPhase("thinking") || { kind: "activity" });
         }
-        if (typeof chunk.type === "string" && chunk.type.startsWith("tool")) {
-          return mark(setPhase("tool") || { kind: "activity" });
-        }
         return mark({ kind: "activity" });
       }
       if (frame.type === "end") {
         if (attemptId && frame.attemptId !== attemptId) return null;
         const kind = frame.outcome?.kind;
         if (kind === "committed") {
+          // A committed tool-call step is a durable intermediate message: DSH
+          // executes the tools after settling it and then runs another model
+          // step. It is not the end of the answer. A committed failed attempt
+          // ("assistant/attempt") is also not a final answer.
+          if (frame.outcome?.eventType !== "assistant/message") {
+            text = "";
+            phase = "thinking";
+            seen = new Set();
+            hadTool = false;
+            return { kind: "abandoned", phase };
+          }
+          if (hadTool) {
+            phase = "tool";
+            return { kind: "phase", phase };
+          }
+          if (!text.trim()) {
+            // Only reasoning arrived in this step; DSH will continue with
+            // another attempt. Do not claim an answer is ready yet.
+            return null;
+          }
           phase = "settling";
           return { kind: "settled", outcome: kind };
         }
@@ -118,6 +157,7 @@ const DshStream = (() => {
           text = "";
           phase = "thinking";
           seen = new Set();
+          hadTool = false;
           return { kind: "abandoned", phase };
         }
       }
@@ -125,7 +165,7 @@ const DshStream = (() => {
     }
 
     function state() {
-      return { text, phase, attemptId, revision, recovered };
+      return { text, phase, attemptId, revision, recovered, hadTool };
     }
 
     return { accept, state };

@@ -157,6 +157,7 @@ function messageFromDshRecord(record) {
   return text.trim() ? {
     author: user ? "你" : "DSH", text, seq: event.seq,
     rpcId: user ? event.data.source?.rpcId : undefined,
+    toolCalls: assistant && (content ?? []).some(block => block?.type === "tool-call"),
   } : null;
 }
 
@@ -190,7 +191,7 @@ class DshSync extends this.JsonLineConnection {
       const event = watch.stream.accept(params.value);
       if (event) {
         this.onEvent("dsh/stream", { threadId: watch.id, ...event });
-        if (event.kind === "settled") {
+        if (event.kind === "settled" || event.kind === "start") {
           clearSyncTimer(watch.timer);
           void this.refresh(watch);
         }
@@ -360,9 +361,11 @@ class DshSync extends this.JsonLineConnection {
     watch.refreshing = true;
     const pending = watch.pending?.accepted ? watch.pending : null;
     let failed = false;
+    let running = false;
     try {
       const state = await this.api("session/state", { sessionId: watch.id });
       if (this.watchState !== watch || (!watch.visible && !watch.pending)) return;
+      running = Boolean(state.running);
       if (state.cursor > watch.cursor) {
         const through = state.cursor;
         let before;
@@ -424,8 +427,11 @@ class DshSync extends this.JsonLineConnection {
     } finally {
       watch.refreshing = false;
       if (this.watchState === watch && !this.closed && (watch.visible || watch.pending)) {
-        watch.timer = syncTimer(() => { void this.refresh(watch); },
-          watch.again ? 0 : watch.pending ? 900 : failed ? Math.min(8000, 1000 * 2 ** (watch.syncFailures - 1)) : 2000);
+        // While idle, the live follow stream wakes us on new activity, so poll
+        // slowly; an active turn or a pending reply still refreshes quickly.
+        const delay = watch.again ? 0 : watch.pending ? 900 : failed
+          ? Math.min(8000, 1000 * 2 ** (watch.syncFailures - 1)) : running ? 2000 : 8000;
+        watch.timer = syncTimer(() => { void this.refresh(watch); }, delay);
         watch.again = false;
       }
     }

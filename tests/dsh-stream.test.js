@@ -30,10 +30,12 @@ test("DSH live tracker joins text deltas and never exposes private reasoning", (
   assert.equal(tracker.accept(chunk(2, "attempt-a", 0, { type: "text-delta", text: "duplicate" })), null);
   assert.deepEqual(tracker.accept(chunk(3, "attempt-a", 1, { type: "text-delta", text: "Hello" })),
     { kind: "delta", text: "Hello", phase: "answering", recovered: false });
-  assert.deepEqual(tracker.accept(chunk(4, "attempt-a", 2, { type: "tool-call" })), { kind: "phase", phase: "tool" });
+  assert.deepEqual(tracker.accept(chunk(4, "attempt-a", 2, { type: "usage", tokens: 5 })), { kind: "activity" });
   assert.deepEqual(tracker.accept(chunk(5, "attempt-a", 3, { type: "text-delta", text: " world" })),
     { kind: "delta", text: " world", phase: "answering", recovered: false });
-  assert.deepEqual(tracker.accept(frame(6, "attempt-a", "end", { outcome: { kind: "committed" } })),
+  assert.deepEqual(tracker.accept(frame(6, "attempt-a", "end", {
+    outcome: { kind: "committed", eventType: "assistant/message" },
+  })),
     { kind: "settled", outcome: "committed" });
   assert.equal(tracker.state().text, "Hello world");
   assert.equal(tracker.state().phase, "settling");
@@ -155,4 +157,85 @@ test("a text chunk from a new attempt carries reset on its delta", () => {
   assert.deepEqual(tracker.accept(chunk(3, "attempt-new", 0, { type: "text-delta", text: "fresh" })),
     { kind: "delta", text: "fresh", phase: "answering", recovered: true, reset: true });
   assert.equal(tracker.state().text, "fresh");
+});
+
+test("a committed tool-call step is progress, not a finished answer", () => {
+  const tracker = DshStream.createTracker();
+  tracker.accept(frame(1, "attempt-tool", "start"));
+  assert.deepEqual(tracker.accept(chunk(2, "attempt-tool", 0, {
+    type: "tool-call-delta", id: "call-1", name: "win_bash", argumentsDelta: "{\"command\":",
+  })), { kind: "phase", phase: "tool" });
+  // DSH commits the assistant tool-call message, runs the tool, then starts
+  // the next model attempt in the same turn.
+  assert.deepEqual(tracker.accept(frame(3, "attempt-tool", "end", {
+    outcome: { kind: "committed", eventType: "assistant/message" },
+  })), { kind: "phase", phase: "tool" });
+  assert.equal(tracker.state().phase, "tool");
+  assert.equal(tracker.state().hadTool, true);
+
+  // The next attempt starts fresh; only its final text step settles.
+  assert.deepEqual(tracker.accept(frame(4, "attempt-answer", "start")),
+    { kind: "start", reset: true, phase: "thinking" });
+  assert.equal(tracker.state().hadTool, false);
+  assert.deepEqual(tracker.accept(chunk(5, "attempt-answer", 0, { type: "text-delta", text: "最终回答" })),
+    { kind: "delta", text: "最终回答", phase: "answering", recovered: false });
+  assert.deepEqual(tracker.accept(frame(6, "attempt-answer", "end", {
+    outcome: { kind: "committed", eventType: "assistant/message" },
+  })), { kind: "settled", outcome: "committed" });
+  assert.equal(tracker.state().phase, "settling");
+});
+
+test("a tool-call block start/end also marks the step as a tool step", () => {
+  const tracker = DshStream.createTracker();
+  tracker.accept(frame(1, "attempt-block", "start"));
+  assert.deepEqual(tracker.accept(chunk(2, "attempt-block", 0, { type: "block-start", index: 1, blockType: "tool-call" })),
+    { kind: "phase", phase: "tool" });
+  assert.deepEqual(tracker.accept(chunk(3, "attempt-block", 1, { type: "text-delta", text: "先调用工具。" })),
+    { kind: "delta", text: "先调用工具。", phase: "answering", recovered: false });
+  assert.deepEqual(tracker.accept(chunk(4, "attempt-block", 2, { type: "block-end", index: 1, block: { type: "tool-call" } })),
+    { kind: "phase", phase: "tool" });
+  assert.deepEqual(tracker.accept(frame(5, "attempt-block", "end", {
+    outcome: { kind: "committed", eventType: "assistant/message" },
+  })), { kind: "phase", phase: "tool" });
+  assert.notEqual(tracker.state().phase, "settling");
+});
+
+test("a committed failed attempt is abandoned, not shown as the answer", () => {
+  const tracker = DshStream.createTracker();
+  tracker.accept(frame(1, "attempt-fail", "start"));
+  tracker.accept(chunk(2, "attempt-fail", 0, { type: "text-delta", text: "半截回答" }));
+  assert.deepEqual(tracker.accept(frame(3, "attempt-fail", "end", {
+    outcome: { kind: "committed", eventType: "assistant/attempt" },
+  })), { kind: "abandoned", phase: "thinking" });
+  assert.equal(tracker.state().text, "");
+  assert.equal(tracker.state().phase, "thinking");
+});
+
+test("a committed reasoning-only step does not claim the answer is ready", () => {
+  const tracker = DshStream.createTracker();
+  tracker.accept(frame(1, "attempt-think", "start"));
+  tracker.accept(chunk(2, "attempt-think", 0, { type: "reasoning-delta", text: "thinking" }));
+  assert.equal(tracker.accept(frame(3, "attempt-think", "end", {
+    outcome: { kind: "committed", eventType: "assistant/message" },
+  })), null);
+  assert.equal(tracker.state().phase, "thinking");
+  assert.equal(tracker.state().text, "");
+});
+
+test("a recovered snapshot remembers tool chunks seen before reconnecting", () => {
+  const tracker = DshStream.createTracker();
+  tracker.accept(snapshot(4, {
+    attemptId: "attempt-recovered-tool",
+    nextIndex: 2,
+    stream: [
+      { type: "tool-call-chunks", index: 1, dt: [], args: ["{"], id: "call-1" },
+      { type: "chunk", chunk: { type: "block-start", index: 2, blockType: "tool-call" } },
+    ],
+  }));
+  assert.equal(tracker.state().hadTool, true);
+  assert.deepEqual(tracker.accept(chunk(5, "attempt-recovered-tool", 2, { type: "text-delta", text: "继续处理" })),
+    { kind: "delta", text: "继续处理", phase: "answering", recovered: true });
+  assert.deepEqual(tracker.accept(frame(6, "attempt-recovered-tool", "end", {
+    outcome: { kind: "committed", eventType: "assistant/message" },
+  })), { kind: "phase", phase: "tool" });
 });

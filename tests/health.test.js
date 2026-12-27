@@ -6,6 +6,22 @@ test("legacy workflow and session errors have distinct Chinese guidance",()=>{
   assert.equal(h.classify("HTTP 401").code,"AUTH");
   assert.equal(h.classify("fetch failed").code,"OFFLINE");
   assert.equal(h.classify("TimeoutError").code,"TIMEOUT");
+  assert.equal(h.classify("thread not loaded").code,"SESSION");
+  assert.equal(h.classify("Method not found").code,"UNSUPPORTED");
+  assert.equal(h.classify("ENOSPC: no space left on device").code,"DISK");
+  assert.equal(h.classify("EACCES: permission denied").code,"PERMISSION");
+  assert.equal(h.classify("spawn codex ENOENT").code,"MISSING");
+  assert.equal(h.classify("ECONNRESET").code,"OFFLINE");
+});
+test("unknown raw English exceptions become Chinese guidance while Chinese hints pass through",()=>{
+  const raw=h.classify("Unexpected token '}' in JSON at position 42 https://127.0.0.1:3080/?token=SECRET");
+  assert.equal(raw.code,"OTHER");
+  assert.match(raw.text,/[\u4e00-\u9fff]/);
+  assert.equal(raw.text.includes("Unexpected"),false);
+  assert.equal(raw.text.includes("SECRET"),false);
+  const hint=h.classify("找不到设定的 Codex 可执行文件，请重新选择。");
+  assert.equal(hint.code,"OTHER");
+  assert.equal(hint.text,"找不到设定的 Codex 可执行文件，请重新选择。");
 });
 test("only a complete local DSH launch URL is accepted",()=>{
   const url="http://127.0.0.1:3080/?token=abc-DEF_1";
@@ -61,4 +77,41 @@ test("retry handler sends once, restores same paper and preserves changed drafts
   calls[0][1]();assert.equal(ctx.prompt.value,"test");
   ctx.busy=false;ctx.prompt.value="edited";ctx.retryRequest(req);
   assert.equal(calls.length,1);assert.equal(ctx.prompt.value,"edited");
+});
+test("detachThread clears the sidebar even when the backend cannot close the old thread",()=>{
+  const src=source("bootstrap.js");
+  const ctx={threadId:"bad",ready:true,resetCount:0,closed:[],
+    connection:{closed:false,closeThread(id){ctx.closed.push(id);return Promise.reject(new Error("thread not loaded"))}},
+    resetThread(){ctx.resetCount++;ctx.threadId=null}};
+  vm.runInNewContext(src.slice(src.indexOf("  function detachThread("),src.indexOf("  async function changeWorkspace(")),ctx);
+  ctx.detachThread();
+  return new Promise(resolve=>setImmediate(resolve)).then(()=>{
+    assert.equal(ctx.resetCount,1);assert.equal(ctx.threadId,null);assert.deepEqual(ctx.closed,["bad"]);
+  });
+});
+test("opening a conversation that fails to resume keeps the previous one attached",()=>{
+  const src=source("bootstrap.js");
+  const ctx={threadId:"old",selected:"dsh",destroyed:false,detached:0,attached:0,
+    connection:{cwd:"C:\\temp",resumeThread:async()=>{throw new Error("not found")}},
+    runNavigation:action=>action(),showStatus(){},detachThread(){ctx.detached++},attachThread(){ctx.attached++},
+    Services:{prefs:{setStringPref(){}}},PREF:"x.",drawWorkspaces(){}};
+  vm.runInNewContext(src.slice(src.indexOf("  function selectThread("),src.indexOf("  function showModels(")),ctx);
+  return assert.rejects(ctx.selectThread({id:"wrong",cwd:"C:\\work"}),/not found/).then(()=>{
+    assert.equal(ctx.threadId,"old");assert.equal(ctx.detached,0);assert.equal(ctx.attached,0);
+  });
+});
+test("selectThread opens the new conversation before detaching the old one",()=>{
+  const src=source("bootstrap.js");
+  const order=[];
+  const ctx={threadId:"old",selected:"dsh",destroyed:false,workspace:"",
+    connection:{cwd:"C:\\temp",resumeThread:async()=>{order.push("resume");return {id:"new",cursor:1,messages:[]}}},
+    runNavigation:action=>action(),showStatus(){},
+    detachThread(){order.push("detach");ctx.threadId=null},
+    attachThread(thread){order.push("attach");ctx.attachedThread=thread},
+    Services:{prefs:{setStringPref(){}}},PREF:"x.",drawWorkspaces(){}};
+  vm.runInNewContext(src.slice(src.indexOf("  function selectThread("),src.indexOf("  function showModels(")),ctx);
+  return ctx.selectThread({id:"new",cwd:""}).then(()=>{
+    assert.deepEqual(order,["resume","detach","attach"]);
+    assert.equal(ctx.attachedThread.id,"new");
+  });
 });

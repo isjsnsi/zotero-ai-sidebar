@@ -155,3 +155,15 @@ test("hides the paper prompt envelope while DSH is still generating a session ti
   assert.equal(PaperContext.displayTitle("  TextFuse: guided image fusion  "), "TextFuse: guided image fusion");
   assert.equal(PaperContext.displayTitle(undefined), "");
 });
+
+test("reads the publication year from Zotero's date field", () => {
+  // Real Zotero items expose no getField("year"); the year lives in the multipart date.
+  const paper = PaperContext.paperFromItem(fakeItem({
+    title: "Dated paper",
+    date: "2024-05-02 May 2, 2024",
+  }, [], { key: "K2" }));
+  assert.equal(paper.year, "2024");
+  assert.equal(PaperContext.paperFromItem(fakeItem({ title: "Month only", date: "May 2024" })).year, "2024");
+  assert.equal("year" in PaperContext.paperFromItem(fakeItem({ title: "Undated", date: "in press" })), false);
+  assert.equal("year" in PaperContext.paperFromItem(fakeItem({ title: "No date" })), false);
+});

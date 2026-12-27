@@ -129,12 +129,28 @@ class JsonLineConnection {
     return this.process.stdin.write(JSON.stringify(message) + "\n");
   }
 
-  request(method, params, timeout = 30000) {
+  timeoutFor(method) {
+    // Cheap control requests keep the default; slow disk/history work gets more
+    // room so one large session does not tear down the whole connection.
+    const limits = {
+      connect: 45000, initialize: 60000, "account/read": 60000,
+      "model/list": 60000, "models/catalog": 60000, "session/list": 60000,
+      "session/events": 60000, "session/prompt": 60000,
+      "workspace/create": 60000, "session/create": 60000,
+      "thread/list": 60000, "thread/start": 60000, "thread/resume": 90000,
+      "thread/turns/list": 90000, "turn/start": 60000,
+    };
+    return limits[method] ?? 30000;
+  }
+
+  request(method, params, timeout) {
+    if (this.closed) return Promise.reject(new Error("连接已关闭。"));
     const id = ++this.nextId;
+    const limit = timeout === undefined ? this.timeoutFor(method) : timeout;
     return new Promise((resolve, reject) => {
-      const timer = timeout ? setTimeout(() => {
-        this.close(new Error("助手响应超时，请重新连接。"));
-      }, timeout) : null;
+      const timer = limit ? setTimeout(() => {
+        this.close(new Error("助手响应超时（" + method + "），请重新连接。"));
+      }, limit) : null;
       this.pending.set(id, { resolve, reject, timer });
       this.write({ id, method, params }).catch(error => this.close(error));
     });
@@ -159,7 +175,10 @@ class CodexConnection extends JsonLineConnection {
     this.cwd = PathUtils.join(PathUtils.tempDir, "zotero-codex-sidebar");
     await this.openProcess(command, ["app-server", "--stdio"], this.cwd);
     await this.request("initialize", {
-      clientInfo: { name: "zotero_codex_sidebar", title: "Zotero Codex Sidebar", version: "3.8.2" },
+      clientInfo: {
+        name: "zotero_codex_sidebar", title: "Zotero Codex Sidebar",
+        version: (typeof aiSidebarVersion === "string" && aiSidebarVersion) || "dev",
+      },
     });
     await this.write({ method: "initialized", params: {} });
     return this.request("account/read", { refreshToken: false });
@@ -192,9 +211,9 @@ class CodexConnection extends JsonLineConnection {
     return { id: result.thread.id };
   }
 
-  async resumeThread(id, cwd) {
+  async loadHistory(id, before) {
     const { data, nextCursor } = await this.request("thread/turns/list", {
-      threadId: id, itemsView: "full", limit: 20, sortDirection: "desc",
+      threadId: id, itemsView: "full", limit: 20, sortDirection: "desc", cursor: before,
     });
     const messages = [];
     for (const turn of data.reverse()) {
@@ -207,11 +226,16 @@ class CodexConnection extends JsonLineConnection {
         }
       }
     }
+    return { messages, previous: nextCursor || undefined };
+  }
+
+  async resumeThread(id, cwd) {
+    const history = await this.loadHistory(id);
     await this.request("thread/resume", {
       threadId: id, cwd: cwd || this.cwd, excludeTurns: true,
       approvalPolicy: "never", sandbox: "read-only",
     });
-    return { id, messages, earlier: Boolean(nextCursor) };
+    return { id, ...history };
   }
 
   async prompt(threadId, text, model) {

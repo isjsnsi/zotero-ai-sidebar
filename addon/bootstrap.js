@@ -4,8 +4,10 @@ const sidebars = new Map();
 let runtime;
 let web;
 let paperObserverSequence = 0;
+let addonVersion = "";
 
-function startup({ id, rootURI }) {
+function startup({ id, rootURI, version }) {
+  addonVersion = version || "";
   Zotero.Reader.registerEventListener("renderTextSelectionPopup", renderSelectionAction, id);
   Zotero.Reader.registerEventListener("createViewContextMenu", addSelectionMenuItem, id);
   for (const window of Zotero.getMainWindows()) {
@@ -46,7 +48,7 @@ function sidebarForReader(reader) {
     send(text) {
       if (owner !== reader._window) owner.focus();
       const paper = runtime.PaperContext.paperFromReader(reader);
-      void sidebar.sendSelection(text, paper);
+      void sidebar.sendSelection(text, paper, reader);
     },
   };
 }
@@ -101,6 +103,7 @@ function mountSidebar(window, rootURI) {
 
   if (!runtime) {
     const scope = { Cc, Ci, ChromeUtils, Services, IOUtils, PathUtils, TextDecoder: window.TextDecoder };
+    scope.aiSidebarVersion = addonVersion;
     Services.scriptloader.loadSubScript(rootURI + "health.js", scope, "UTF-8");
     scope.SidebarHealth.log("sidebar", "start", "OK");
     Services.scriptloader.loadSubScript(rootURI + "paper-context.js", scope, "UTF-8");
@@ -110,6 +113,7 @@ function mountSidebar(window, rootURI) {
     Services.scriptloader.loadSubScript(rootURI + "dsh-sync.js", scope, "UTF-8");
     Services.scriptloader.loadSubScript(rootURI + "vendor/markdown.js", scope, "UTF-8");
     Services.scriptloader.loadSubScript(rootURI + "markdown.js", scope, "UTF-8");
+    Services.scriptloader.loadSubScript(rootURI + "notes.js", scope, "UTF-8");
     runtime = scope;
   }
 
@@ -244,7 +248,8 @@ function mountSidebar(window, rootURI) {
   linkInput.autocomplete = "off";
   linkInput.placeholder = "粘贴本机启动链接，留空由侧栏启动";
   linkLabel.append(linkInput);
-  settings.append(pathLabel, linkLabel, settingsActions, element("small", null, "AI 侧栏 3.8.2 · 诊断日志 ai-sidebar.log"));
+  settings.append(pathLabel, linkLabel, settingsActions,
+    element("small", null, "AI 侧栏 " + (runtime.aiSidebarVersion || "dev") + " · 诊断日志 ai-sidebar.log"));
 
   const projectControls = element("div", "codex-project");
 
@@ -390,6 +395,7 @@ function mountSidebar(window, rootURI) {
   let drag = null;
   let activePaper = null;
   let draftPaper = null;
+  let activeReader = null;
   let requestedWidth = Services.prefs.getIntPref(PREF + "width", 420);
   const replies = new Map();
   const DSH_LIVE_KEY = Symbol("dsh-live");
@@ -554,12 +560,16 @@ function mountSidebar(window, rootURI) {
         showHistory(false);
         return;
       }
+      const backend = connection;
       const directory = selected === "dsh" ? entry.cwd || "" : await requireWorkspace(entry.cwd || workspace);
-      await detachThread();
       showStatus("正在打开会话…");
-      const result = await connection.resumeThread(entry.id, directory);
-      if (destroyed) return;
-      workspace = directory.toLowerCase() === connection.cwd.toLowerCase() ? "" : directory;
+      // Resume first so a conversation that fails to open leaves the current
+      // conversation attached instead of dropping it.
+      const result = await backend.resumeThread(entry.id, directory);
+      if (destroyed || connection !== backend || backend.closed) return;
+      await detachThread();
+      if (destroyed || connection !== backend) return;
+      workspace = directory.toLowerCase() === backend.cwd.toLowerCase() ? "" : directory;
       Services.prefs.setStringPref(PREF + "workspace." + selected, workspace);
       drawWorkspaces();
       attachThread(result);
@@ -612,17 +622,27 @@ function mountSidebar(window, rootURI) {
     try {
       await action();
     } catch (error) {
-      if (!destroyed) showStatus(error.message);
+      if (!destroyed) showStatus(error.message, "error");
     } finally {
       navigating = false;
       updateControls();
     }
   }
 
-  async function detachThread() {
-    if (!threadId) return;
-    if (ready) await connection.closeThread(threadId);
+  function detachThread() {
+    const id = threadId;
+    if (!id) return;
+    const backend = connection;
+    const canClose = ready && backend && !backend.closed;
+    // Always clear the local conversation first: a backend that cannot close
+    // the old thread must never trap the sidebar in it.
     resetThread();
+    if (!canClose) return;
+    try {
+      void backend.closeThread(id).catch(() => {});
+    } catch {
+      // Closing the old backend thread is best effort; the UI is already free.
+    }
   }
 
   async function changeWorkspace(path) {
@@ -679,13 +699,20 @@ function mountSidebar(window, rootURI) {
     showHistory(false);
     messageCursor = result.previous;
     olderHistory.hidden = messageCursor === undefined;
-    for (const message of result.messages ?? []) addMessage(message.author, message.text);
+    let historyPaper = null;
+    for (const message of result.messages ?? []) {
+      if (message.author === "你") {
+        historyPaper = runtime.PaperContext.parsePrompt(message.text)?.paper ?? null;
+        addMessage(message.author, message.text);
+      } else {
+        addMessage(message.author, message.text, historyPaper);
+      }
+    }
     sync.textContent = "同步中";
     sync.dataset.state = "waiting";
     connection.watch?.(threadId, result.cursor);
     if (!visible) connection.setVisible?.(false);
-    if (result.earlier) showStatus("已显示最近的会话内容。完整记录可在 Codex 桌面端查看。");
-    else showStatus("");
+    showStatus("");
   }
 
   function loadOlderHistory() {
@@ -696,13 +723,21 @@ function mountSidebar(window, rootURI) {
         if (destroyed) return;
         const top = transcript.scrollTop;
         const height = transcript.scrollHeight;
-        olderHistory.after(...result.messages.map(message => makeMessage(message.author, message.text)));
+        let historyPaper = null;
+        const older = result.messages.map(message => {
+          if (message.author === "你") {
+            historyPaper = runtime.PaperContext.parsePrompt(message.text)?.paper ?? null;
+            return makeMessage(message.author, message.text);
+          }
+          return makeMessage(message.author, message.text, historyPaper);
+        });
+        olderHistory.after(...older);
         messageCursor = result.previous;
         olderHistory.hidden = messageCursor === undefined;
         transcript.scrollTop = top + transcript.scrollHeight - height;
         showStatus("");
       } catch {
-        showStatus("暂时无法加载更早的 DSH 消息。");
+        showStatus("暂时无法加载更早的消息。");
       }
     });
   }
@@ -744,7 +779,7 @@ function mountSidebar(window, rootURI) {
           "已打开 " + providers[selected].name + " 原生界面。");
       }
     } catch (error) {
-      if (!destroyed) showStatus(error.message);
+      if (!destroyed) showStatus(error.message, "error");
     } finally {
       launchingNative = false;
       updateControls();
@@ -924,11 +959,128 @@ function mountSidebar(window, rootURI) {
   function refreshPaperContext() {
     const tabs = window.Zotero_Tabs || Zotero.getMainWindow()?.Zotero_Tabs;
     const reader = tabs?.selectedType === "reader" ? Zotero.Reader.getByTabID(tabs.selectedID) : null;
+    activeReader = reader;
     activePaper = runtime.PaperContext.paperFromReader(reader);
     updatePaperContext();
   }
 
-  function makeMessage(author, text) {
+  function pageHeightAt(view, pageIndex) {
+    try {
+      const box = view?._pdfPages?.[pageIndex]?.viewBox;
+      if (!Array.isArray(box) || box.length < 4) return null;
+      const height = Number(box[3]) - Number(box[1]);
+      return Number.isFinite(height) && height > 0 ? height : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function captureReaderAnchor(reader = activeReader) {
+    try {
+      if (!reader || reader.type !== "pdf" || !reader.itemID) return null;
+      const internal = reader._internalReader;
+      const view = internal?._lastView;
+      const stats = internal?._state?.primaryViewStats || {};
+      const labelFor = index => {
+        try {
+          return view?._getPageLabel?.(index, true) || "";
+        } catch {
+          return "";
+        }
+      };
+      const ranges = Array.isArray(view?._selectionRanges) ? view._selectionRanges : [];
+      const selected = ranges
+        .filter(range => range && !range.collapsed && Number.isInteger(range.position?.pageIndex)
+          && Array.isArray(range.position.rects) && Array.isArray(range.position.rects[0]))
+        .sort((left, right) => left.position.pageIndex - right.position.pageIndex);
+      if (selected.length) {
+        const first = selected[0];
+        const pageIndex = first.position.pageIndex;
+        return {
+          attachmentID: reader.itemID,
+          pageIndex,
+          pageLabel: labelFor(pageIndex) || String(stats.pageLabel || ""),
+          sortIndex: String(first.sortIndex || ""),
+          rects: first.position.rects.map(rect => rect.slice(0, 4)),
+          pageHeight: pageHeightAt(view, pageIndex),
+          source: "selection",
+        };
+      }
+      if (Number.isInteger(stats.pageIndex) && stats.pageIndex >= 0) {
+        return {
+          attachmentID: reader.itemID,
+          pageIndex: stats.pageIndex,
+          pageLabel: labelFor(stats.pageIndex) || String(stats.pageLabel || ""),
+          sortIndex: "",
+          rects: [],
+          pageHeight: pageHeightAt(view, stats.pageIndex),
+          source: "page",
+        };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  function libraryItem(paper) {
+    if (!paper?.itemKey) return null;
+    for (const library of Zotero.Libraries.getAll()) {
+      try {
+        const item = Zotero.Items.getByLibraryAndKey(library.libraryID, paper.itemKey);
+        if (item) return item;
+      } catch {
+        // The item key belongs to another library; keep looking.
+      }
+    }
+    return null;
+  }
+
+  async function saveReplyAsNote(article) {
+    const source = String(article._source || "").trim();
+    if (!source) {
+      showStatus("这条回答还没有可保存的内容。", "warning");
+      return;
+    }
+    const paper = article._paper || activePaper || draftPaper;
+    let anchor = article._anchor || null;
+    if (!anchor) {
+      const current = captureReaderAnchor(activeReader);
+      if (current && (!paper?.itemKey || activePaper?.itemKey === paper.itemKey)) anchor = current;
+    }
+    if (!anchor?.attachmentID) {
+      showStatus("找不到这条回答对应的 PDF 页面。请打开这篇论文的 PDF 后再试。", "warning");
+      return;
+    }
+    const attachment = Zotero.Items.get(anchor.attachmentID);
+    if (!attachment || attachment.deleted || !attachment.isAttachment?.()) {
+      showStatus("找不到这条回答对应的 PDF 附件。", "warning");
+      return;
+    }
+    const target = libraryItem(paper);
+    if (target && attachment.parentItemID !== target.id) {
+      showStatus("这条回答对应的 PDF 附件与论文条目不匹配。", "warning");
+      return;
+    }
+    const control = article.querySelector(".codex-save-note");
+    if (control?.disabled) return;
+    if (control) control.disabled = true;
+    try {
+      const json = runtime.SidebarNotes.annotation({
+        key: Zotero.DataObjectUtilities.generateKey(),
+        anchor,
+        comment: runtime.SidebarNotes.plainText(source, runtime.renderMarkdownNote),
+      });
+      await Zotero.Annotations.saveFromJSON(attachment, json);
+      if (!destroyed) showStatus("已保存为 PDF 笔记，可在论文页面点击查看。");
+    } catch (error) {
+      if (!destroyed) showStatus(error.message || "保存 PDF 笔记失败。", "error");
+    } finally {
+      if (control) control.disabled = false;
+    }
+  }
+
+  function makeMessage(author, text, paper = null, sourceText = text, anchor = null) {
     const message = element("article", "codex-message");
     const body = element("div", "codex-message-body");
     const withSource = author === "你" ? runtime.PaperContext.parsePrompt(text) : null;
@@ -945,19 +1097,33 @@ function mountSidebar(window, rootURI) {
     message.append(element("strong", null, author));
     if (withSource) message.append(paperChip(withSource.paper, "来源论文"));
     message.append(body);
+    message._body = body;
+    message._source = author === "你" ? (withSource ? withSource.question : text) : sourceText;
+    message._paper = paper || withSource?.paper || null;
+    message._anchor = anchor || null;
+    if (author !== "你") {
+      const actions = element("div", "codex-message-actions");
+      const saveNote = button("存为 PDF 笔记", () => { void saveReplyAsNote(message); }, "把这条回答存为论文 PDF 中可以点开的笔记");
+      saveNote.classList.add("codex-save-note");
+      saveNote.hidden = !message._source.trim();
+      actions.append(saveNote);
+      message.append(actions);
+    }
     return message;
   }
 
-  function addMessage(author, text = "") {
+  function addMessage(author, text = "", paper = null, anchor = null) {
     empty.hidden = true;
-    const message = makeMessage(author, text);
+    const message = makeMessage(author, text, paper, text, anchor);
     transcript.append(message);
     pinTranscriptToBottom();
-    return message.lastElementChild;
+    return message._body;
   }
 
   function prepareRetry(issue) {
-    if (issue.detail && issue.tone === "error") issue = { ...issue, detail: runtime.SidebarHealth.classify(issue.detail).text };
+    if (issue.detail && ["error", "warning"].includes(issue.tone)) {
+      issue = { ...issue, detail: runtime.SidebarHealth.classify(issue.detail).text };
+    }
     if (issue.retry && !issue.request) {
       return { ...issue, request: lastRequest };
     }
@@ -982,9 +1148,11 @@ function mountSidebar(window, rootURI) {
   function paintReply(reply) {
     window.clearTimeout(reply.timer);
     reply.timer = null;
+    syncReplyActions(reply);
     if (reply.mode === "waiting" || reply.mode === "issue") return;
     const atBottom = followOutput || atTranscriptBottom(48);
     renderReply(reply.body, reply.source);
+    if (reply.article) reply.article._source = reply.source;
     reply.body.classList.remove("codex-reply-waiting");
     reply.body.classList.toggle("codex-reply-streaming", Boolean(reply.streaming && reply.source));
     reply.body.classList.toggle("codex-reply-notice", Boolean(reply.notice));
@@ -992,10 +1160,19 @@ function mountSidebar(window, rootURI) {
     if (atBottom) pinTranscriptToBottom();
   }
 
+  function syncReplyActions(reply) {
+    const control = reply.article?.querySelector(".codex-save-note");
+    if (control) control.hidden = !(reply.finalized && reply.mode === "text" && !reply.streaming && reply.source.trim());
+  }
+
   function updateReply(itemId, text, append) {
     let reply = replies.get(itemId);
     if (!reply) {
-      reply = { body: addMessage(providers[selected].name), source: "", timer: null, mode: "text" };
+      reply = {
+        body: addMessage(providers[selected].name, "", lastRequest?.paper, lastRequest?.anchor || null),
+        source: "", timer: null, mode: "text",
+      };
+      reply.article = reply.body.parentElement;
       replies.set(itemId, reply);
     }
     reply.streaming = Boolean(append);
@@ -1056,6 +1233,7 @@ function mountSidebar(window, rootURI) {
     copy.append(label, time);
     thinking.append(dots, copy);
     reply.body.replaceChildren(thinking);
+    syncReplyActions(reply);
     reply.waitLabel = label;
     reply.waitTime = time;
     reply.article.dataset.state = waitingState(reply, Date.now());
@@ -1083,6 +1261,7 @@ function mountSidebar(window, rootURI) {
     card.append(mark, copy);
     if (issue.retry) card.append(replyRetryButton(issue));
     reply.body.replaceChildren(card);
+    syncReplyActions(reply);
     reply.article.dataset.state = issue.tone === "stopped" ? "stopped" : issue.tone === "warning" ? "warning" : "error";
     if (followOutput || atTranscriptBottom(48)) pinTranscriptToBottom();
   }
@@ -1108,7 +1287,7 @@ function mountSidebar(window, rootURI) {
   function beginDshLive() {
     if (liveReply && replies.get(DSH_LIVE_KEY) === liveReply) return liveReply;
     const reply = {
-      body: addMessage(providers[selected].name),
+      body: addMessage(providers[selected].name, "", lastRequest?.paper, lastRequest?.anchor || null),
       source: "", timer: null, mode: "waiting", streaming: false, finalized: false,
       phase: "accepted", startedAt: Date.now(), lastActivityAt: Date.now(),
       streamOutcome: null, notice: null, transportWarning: null, syncWarning: null,
@@ -1152,15 +1331,31 @@ function mountSidebar(window, rootURI) {
       return { text: "回答已生成，正在同步完整内容…", tone: "info" };
     }
     if (!reply.source.trim()) {
+      if (reply.phase === "tool") {
+        return {
+          text: elapsed >= 30000 ? "工具仍在运行，尚未生成正文…" : "DSH 正在调用工具，尚未生成正文…",
+          tone: "info",
+        };
+      }
+      if (reply.phase === "thinking") {
+        return {
+          text: elapsed >= 30000 ? "模型仍在思考，尚未生成正文…" : "DSH 正在思考，尚未生成正文…",
+          tone: "info",
+        };
+      }
       if (elapsed >= 30000) {
         return {
           text: "已等待 " + Math.floor(elapsed / 1000) + " 秒仍无正文。模型可能仍在排队或思考；可以继续等待，或停止后重试。",
           tone: "warning",
         };
       }
-      if (reply.phase === "tool") return { text: "DSH 正在调用工具，等待正文…", tone: "info" };
-      if (reply.phase === "thinking") return { text: "DSH 正在思考，等待正文…", tone: "info" };
       return { text: "已发送，等待 DSH 回应…", tone: "info" };
+    }
+    if (reply.phase === "tool") {
+      return {
+        text: idle >= 20000 ? "工具仍在运行，回答尚未完成…" : "DSH 正在调用工具，回答尚未完成…",
+        tone: "info",
+      };
     }
     if (idle >= 20000) {
       return {
@@ -1222,6 +1417,10 @@ function mountSidebar(window, rootURI) {
       reply.article.dataset.state = waitingState(reply, now);
     } else if (event.kind === "phase") {
       reply.phase = event.phase;
+      if (reply.mode === "text" && event.phase === "tool") {
+        reply.streaming = false;
+        reply.article.classList.remove("codex-reply-streaming");
+      }
       if (reply.mode === "waiting") {
         reply.article.dataset.state = waitingState(reply, now);
         updateWaitingClock(reply);
@@ -1377,7 +1576,7 @@ function mountSidebar(window, rootURI) {
           if (destroyed || connection !== current || current.closed) return;
           resetThread();
           showHistory(true);
-          showStatus("已重新连接，请重新选择会话。" + error.message);
+          showStatus("已重新连接，请重新选择会话。", "info");
         }
       }
     } catch (error) {
@@ -1425,9 +1624,9 @@ function mountSidebar(window, rootURI) {
         const current = connection;
         void current.request("account/read", { refreshToken: false }).then(result => {
           if (!destroyed && connection === current) return applyAccount(result);
-        }).catch(error => showStatus(error.message));
+        }).catch(error => showStatus(error.message, "error"));
       } else {
-        showStatus(params.error || "Codex 登录未完成。");
+        showStatus(params.error || "Codex 登录未完成。", "error");
       }
       return;
     }
@@ -1435,8 +1634,10 @@ function mountSidebar(window, rootURI) {
     if (method === "dsh/messages") {
       const follow = followOutput || atTranscriptBottom(48);
       empty.hidden = true;
+      let historyPaper = null;
       for (const message of params.messages) {
         if (message.author === "你") {
+          historyPaper = runtime.PaperContext.parsePrompt(message.text)?.paper ?? null;
           const echoes = [...transcript.querySelectorAll(
             '.codex-message[data-local-echo="dsh"]:not([data-durable="true"])')];
           const rpcId = message.rpcId || "";
@@ -1451,11 +1652,14 @@ function mountSidebar(window, rootURI) {
           }
         }
         if (message.author !== "你" && busy && liveReply && !liveReply.finalized) {
+          // A step that contains tool calls is an intermediate narration; DSH
+          // will run another step after the tools finish. Never finalize it.
+          if (message.toolCalls) continue;
           finalizeLiveReply(liveReply, message.text, message.seq);
           showStatus("回答已生成，正在完成本轮…", "info");
           continue;
         }
-        transcript.append(makeMessage(message.author, message.text));
+        transcript.append(makeMessage(message.author, message.text, message.author === "你" ? null : historyPaper));
       }
       if (follow) pinTranscriptToBottom();
       return;
@@ -1631,6 +1835,11 @@ function mountSidebar(window, rootURI) {
     }
     stopLiveClock();
     liveReply = null;
+    for (const reply of replies.values()) {
+      if (reply.mode !== "text") continue;
+      reply.finalized = true;
+      syncReplyActions(reply);
+    }
     clearReplies(true);
     busy = false;
     turnId = null;
@@ -1658,13 +1867,16 @@ function mountSidebar(window, rootURI) {
       updatePaperContext();
     }
     showStatus("");
-    void sendText(request.text, request.restore, request.paper);
+    void sendText(request.text, request.restore, request.paper, request.anchor || null);
   }
 
-  async function sendText(text, restoreDraft, paper = null) {
+  async function sendText(text, restoreDraft, paper = null, anchor = null) {
     const outgoing = runtime.PaperContext.buildPrompt(text, paper);
     runtime.SidebarHealth.log(selected, "send", "OK");
-    lastRequest = { text, paper, provider: selected, restore: restoreDraft };
+    lastRequest = {
+      text, paper, provider: selected, restore: restoreDraft,
+      anchor: anchor || captureReaderAnchor(activeReader),
+    };
 
     busy = true;
     showHistory(false);
@@ -1723,6 +1935,7 @@ function mountSidebar(window, rootURI) {
     draftPaper = null;
     updatePaperContext();
     fitPrompt();
+    updateControls();
     void sendText(text, () => {
       if (!prompt.value) {
         prompt.value = text;
@@ -1743,10 +1956,11 @@ function mountSidebar(window, rootURI) {
     updateControls();
   }
 
-  async function sendSelection(text, paper = null) {
+  async function sendSelection(text, paper = null, sourceReader = null) {
     if (destroyed) return;
     if (!paper) refreshPaperContext();
     const sourcePaper = paper || activePaper || null;
+    const anchor = captureReaderAnchor(sourceReader || activeReader);
     const provider = selected;
     setVisible(true);
     if (!busy && !navigating) {
@@ -1761,7 +1975,7 @@ function mountSidebar(window, rootURI) {
       else showStatus(["选中文字已放入输入框。", status.textContent].filter(Boolean).join(" "));
       return;
     }
-    await sendText(text, () => stageSelection(text, sourcePaper), sourcePaper);
+    await sendText(text, () => stageSelection(text, sourcePaper), sourcePaper, anchor);
   }
 
   async function interrupt() {
@@ -1878,7 +2092,7 @@ function mountSidebar(window, rootURI) {
     openCodexDraft(text) {
       const active = Services.prefs.getStringPref(PREF + "workspace.codex", "");
       void requireWorkspace(active).then(directory => Zotero.launchURL(codexNewURL(directory, text)))
-        .catch(error => { setVisible(true); showStatus(error.message); });
+        .catch(error => { setVisible(true); showStatus(error.message, "error"); });
     },
     sendSelection,
     destroy() {

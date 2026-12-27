@@ -69,7 +69,9 @@ const PaperContext = (() => {
     } catch {
       // Creators are optional context.
     }
-    const year = field("year");
+    // Zotero has no standalone "year" field; the public date field is multipart
+    // text such as "2024-05-02 May 2, 2024". Fall back to "year" for older mocks.
+    const year = field("year") || (field("date").match(/(?:^|\D)(\d{4})(?:\D|$)/)?.[1] ?? "");
     if (year) paper.year = year;
     const publication = field("publicationTitle") || field("proceedingsTitle")
       || field("bookTitle") || field("university") || field("publisher");
