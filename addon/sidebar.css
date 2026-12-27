@@ -1,0 +1,1551 @@
+/* Zotero AI sidebar — "ink & paper" visual system. */
+#zotero-ai-sidebar-toggle {
+  width: auto;
+  min-width: 57px;
+  padding-inline: 8px;
+  border-radius: 8px;
+}
+
+#zotero-ai-sidebar-toggle[aria-expanded="true"] {
+  background: color-mix(in srgb, AccentColor 17%, transparent);
+}
+
+/* Keep Zotero's minimum-width item pane reachable in narrow windows. */
+#appcontent:has(+ #zotero-ai-sidebar-divider:not([hidden])) {
+  overflow-x: auto;
+}
+
+#zotero-ai-sidebar,
+#zotero-ai-sidebar-divider {
+  position: relative;
+  z-index: 1;
+}
+
+#zotero-ai-sidebar {
+  --sidebar-line: color-mix(in srgb, CanvasText 11%, Canvas);
+  --sidebar-line-soft: color-mix(in srgb, CanvasText 7%, Canvas);
+  --sidebar-muted: color-mix(in srgb, CanvasText 57%, Canvas);
+  --sidebar-surface: color-mix(in srgb, CanvasText 3.5%, Canvas);
+  --sidebar-accent: light-dark(#2f63d9, #8fb7ff);
+  --sidebar-accent-strong: light-dark(#234fba, #b6d0ff);
+  --sidebar-accent-bright: light-dark(#3b76ee, #9ac3ff);
+  --sidebar-accent-deep: light-dark(#2553c4, #6ea0f5);
+  --sidebar-user-start: light-dark(#2f65dc, #2d5a95);
+  --sidebar-user-end: light-dark(#4678e8, #36699e);
+  --sidebar-on-accent: light-dark(#ffffff, #0f2038);
+  --sidebar-shadow-color: light-dark(rgb(15 23 42 / 7%), rgb(0 0 0 / 32%));
+  --sidebar-shadow-strong: light-dark(rgb(15 23 42 / 13%), rgb(0 0 0 / 46%));
+  --sidebar-danger: light-dark(#b42318, #ffb4ab);
+  --sidebar-positive: light-dark(#12684c, #78debb);
+  --sidebar-waiting: light-dark(#925006, #f7bb66);
+  color-scheme: inherit;
+  font: 13px/1.5 "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  container-type: inline-size;
+  flex: 0 0 auto;
+  min-width: 0;
+  min-height: 0;
+  color: CanvasText;
+  background-color: Canvas;
+  background-image:
+    radial-gradient(110% 34% at 100% 0, color-mix(in srgb, var(--sidebar-accent) 8%, transparent) 0, transparent 72%),
+    linear-gradient(180deg, color-mix(in srgb, var(--sidebar-accent) 5%, Canvas) 0, Canvas 190px);
+  scrollbar-color: color-mix(in srgb, CanvasText 24%, transparent) transparent;
+  scrollbar-width: thin;
+}
+
+#zotero-ai-sidebar[hidden],
+#zotero-ai-sidebar [hidden],
+#zotero-ai-sidebar-divider[hidden] {
+  display: none !important;
+}
+
+#zotero-ai-sidebar-divider {
+  flex: 0 0 6px;
+  cursor: ew-resize;
+  touch-action: none;
+  background: color-mix(in srgb, CanvasText 11%, Canvas);
+  transition: background-color .16s ease, box-shadow .16s ease;
+}
+
+#zotero-ai-sidebar-divider:is(:hover, :focus-visible) {
+  background: var(--zotero-accent, AccentColor);
+  box-shadow: 0 0 0 2px color-mix(in srgb, AccentColor 18%, transparent);
+}
+
+#zotero-ai-sidebar-divider:focus-visible {
+  outline: 2px solid AccentColor;
+  outline-offset: -2px;
+}
+
+/* Header */
+#zotero-ai-sidebar .codex-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 10px 8px 12px;
+  border-bottom: 1px solid var(--sidebar-line-soft);
+  background: linear-gradient(115deg,
+    color-mix(in srgb, var(--sidebar-accent) 10%, Canvas) 0%,
+    color-mix(in srgb, var(--sidebar-accent) 3%, Canvas) 60%,
+    Canvas 100%);
+  box-shadow: inset 0 1px 0 light-dark(rgb(255 255 255 / 65%), rgb(255 255 255 / 5%));
+}
+
+#zotero-ai-sidebar .codex-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+#zotero-ai-sidebar .codex-header > .codex-actions {
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--sidebar-line-soft);
+  border-radius: 12px;
+  background: color-mix(in srgb, Canvas 62%, transparent);
+  box-shadow: 0 1px 3px var(--sidebar-shadow-color);
+}
+
+#zotero-ai-sidebar .codex-provider,
+#zotero-ai-sidebar .codex-history-scope,
+#zotero-ai-sidebar .codex-model {
+  box-sizing: border-box;
+  min-height: 27px;
+  padding: 2px 4px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: CanvasText;
+  font: inherit;
+  transition: background-color .16s ease, color .16s ease;
+}
+
+#zotero-ai-sidebar .codex-provider {
+  appearance: none;
+  padding: 3px 19px 3px 5px;
+  font-weight: 650;
+  letter-spacing: .01em;
+  cursor: pointer;
+}
+
+#zotero-ai-sidebar select option {
+  color: CanvasText;
+  background: Canvas;
+}
+
+#zotero-ai-sidebar button {
+  appearance: none;
+  min-width: 26px;
+  min-height: 27px;
+  padding: 3px 7px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease,
+    box-shadow .16s ease, transform .16s ease, opacity .16s ease;
+}
+
+#zotero-ai-sidebar button:not(:disabled):hover {
+  background: color-mix(in srgb, CanvasText 9%, transparent);
+}
+
+#zotero-ai-sidebar button:not(:disabled):active {
+  transform: translateY(1px);
+}
+
+#zotero-ai-sidebar :is(button, select, input, textarea):focus-visible {
+  outline: 2px solid var(--sidebar-accent);
+  outline-offset: -2px;
+}
+
+#zotero-ai-sidebar button[aria-pressed="true"],
+#zotero-ai-sidebar button.codex-icon[aria-expanded="true"],
+#zotero-ai-sidebar button.codex-workspace[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--sidebar-accent) 12%, Canvas);
+  color: var(--sidebar-accent-strong);
+}
+
+#zotero-ai-sidebar button:disabled {
+  opacity: .46;
+  cursor: default;
+}
+
+#zotero-ai-sidebar input:disabled,
+#zotero-ai-sidebar select:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+#zotero-ai-sidebar .codex-status {
+  max-height: 72px;
+  overflow-y: auto;
+  margin: 0 4px 6px;
+  padding: 5px 10px;
+  border: 1px solid color-mix(in srgb, var(--sidebar-accent) 12%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--sidebar-accent) 6%, transparent);
+  font-size: 11.5px;
+  line-height: 1.55;
+  text-align: center;
+  overflow-wrap: anywhere;
+  color: var(--sidebar-muted);
+}
+
+#zotero-ai-sidebar .codex-status[data-tone="warning"] {
+  border-color: color-mix(in srgb, var(--sidebar-waiting) 24%, transparent);
+  background: color-mix(in srgb, var(--sidebar-waiting) 7%, transparent);
+  color: var(--sidebar-waiting);
+}
+
+#zotero-ai-sidebar .codex-status[data-tone="error"] {
+  border-color: color-mix(in srgb, var(--sidebar-danger) 24%, transparent);
+  background: color-mix(in srgb, var(--sidebar-danger) 7%, transparent);
+  color: var(--sidebar-danger);
+}
+
+/* Provider identity */
+#zotero-ai-sidebar .codex-brand {
+  display: flex;
+  position: relative;
+  align-items: center;
+  gap: 1px;
+  padding: 2px 3px 2px 3px;
+  border: 1px solid color-mix(in srgb, var(--sidebar-accent) 15%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, Canvas 64%, transparent);
+  transition: background-color .16s ease, border-color .16s ease;
+}
+
+#zotero-ai-sidebar .codex-brand:hover {
+  background: color-mix(in srgb, var(--sidebar-accent) 8%, Canvas);
+  border-color: color-mix(in srgb, var(--sidebar-accent) 26%, transparent);
+}
+
+#zotero-ai-sidebar .codex-mark {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: color-mix(in srgb, CanvasText 8%, Canvas);
+  color: var(--sidebar-muted);
+  transition: background .16s ease, color .16s ease, box-shadow .16s ease;
+}
+
+#zotero-ai-sidebar .codex-brand[data-ready="true"] .codex-mark {
+  background: linear-gradient(145deg, var(--sidebar-accent-bright), var(--sidebar-accent-deep));
+  color: var(--sidebar-on-accent);
+  box-shadow: 0 3px 8px color-mix(in srgb, var(--sidebar-accent) 30%, transparent);
+}
+
+#zotero-ai-sidebar .codex-mark svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 2;
+}
+
+#zotero-ai-sidebar .codex-brand > svg {
+  position: absolute;
+  right: 6px;
+  color: var(--sidebar-muted);
+  width: 12px;
+  height: 12px;
+  stroke-width: 2;
+}
+
+#zotero-ai-sidebar button.codex-icon {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  color: var(--sidebar-muted);
+}
+
+#zotero-ai-sidebar .codex-header button.codex-icon:not(:disabled):hover {
+  background: Canvas;
+  color: var(--sidebar-accent-strong);
+  box-shadow: 0 1px 4px var(--sidebar-shadow-color);
+}
+
+#zotero-ai-sidebar .codex-header button.codex-new-chat {
+  color: var(--sidebar-accent-strong);
+  background: color-mix(in srgb, var(--sidebar-accent) 9%, transparent);
+}
+
+#zotero-ai-sidebar .codex-header button.codex-new-chat:not(:disabled):hover {
+  background: color-mix(in srgb, var(--sidebar-accent) 17%, Canvas);
+  border-color: color-mix(in srgb, var(--sidebar-accent) 22%, transparent);
+}
+
+#zotero-ai-sidebar svg {
+  display: block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+/* Settings and workspace cards */
+#zotero-ai-sidebar .codex-settings,
+#zotero-ai-sidebar .codex-project {
+  display: grid;
+  gap: 9px;
+  margin: 10px 12px 0;
+  padding: 12px;
+  border: 1px solid var(--sidebar-line);
+  border-radius: 15px;
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--sidebar-accent) 4%, Canvas),
+    Canvas);
+  box-shadow: 0 5px 16px var(--sidebar-shadow-color);
+  animation: codex-panel-in .18s ease-out both;
+}
+
+#zotero-ai-sidebar .codex-settings > label {
+  display: grid;
+  gap: 0;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: .02em;
+  color: var(--sidebar-muted);
+}
+
+#zotero-ai-sidebar .codex-project-row {
+  display: flex;
+  align-items: end;
+  gap: 6px;
+}
+
+#zotero-ai-sidebar .codex-project-row label {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: .02em;
+  color: var(--sidebar-muted);
+}
+
+#zotero-ai-sidebar .codex-project-row select {
+  width: 100%;
+  min-height: 32px;
+  min-width: 0;
+  padding: 3px 6px;
+  color: CanvasText;
+  background: Canvas;
+  border: 1px solid var(--sidebar-line);
+  border-radius: 9px;
+  font: inherit;
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+
+#zotero-ai-sidebar .codex-project-row select:focus {
+  border-color: var(--sidebar-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sidebar-accent) 12%, transparent);
+}
+
+#zotero-ai-sidebar .codex-settings .codex-actions,
+#zotero-ai-sidebar .codex-project .codex-actions {
+  gap: 6px;
+}
+
+#zotero-ai-sidebar button.codex-button-soft {
+  min-height: 29px;
+  padding: 4px 10px;
+  border-color: var(--sidebar-line);
+  background: Canvas;
+  color: color-mix(in srgb, CanvasText 76%, Canvas);
+  font-size: 12px;
+  font-weight: 550;
+  box-shadow: 0 1px 2px var(--sidebar-shadow-color);
+}
+
+#zotero-ai-sidebar button.codex-button-soft:not(:disabled):hover {
+  background: color-mix(in srgb, var(--sidebar-accent) 8%, Canvas);
+  border-color: color-mix(in srgb, var(--sidebar-accent) 35%, Canvas);
+  color: var(--sidebar-accent-strong);
+}
+
+#zotero-ai-sidebar button.codex-button-danger:not(:disabled):hover {
+  background: color-mix(in srgb, var(--sidebar-danger) 8%, Canvas);
+  border-color: color-mix(in srgb, var(--sidebar-danger) 28%, Canvas);
+  color: var(--sidebar-danger);
+}
+
+#zotero-ai-sidebar button.codex-button-primary {
+  min-height: 29px;
+  padding: 4px 13px;
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--sidebar-user-start), var(--sidebar-user-end));
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 650;
+  box-shadow: 0 4px 10px color-mix(in srgb, var(--sidebar-accent) 25%, transparent);
+}
+
+#zotero-ai-sidebar button.codex-button-primary:not(:disabled):hover {
+  background: linear-gradient(135deg, var(--sidebar-user-start), var(--sidebar-user-end));
+  filter: brightness(1.07) saturate(1.04);
+}
+
+#zotero-ai-sidebar button.codex-button-wide {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  width: 100%;
+  min-height: 31px;
+  border-color: color-mix(in srgb, var(--sidebar-accent) 23%, transparent);
+  background: color-mix(in srgb, var(--sidebar-accent) 8%, Canvas);
+  color: var(--sidebar-accent-strong);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+#zotero-ai-sidebar button.codex-button-wide:not(:disabled):hover {
+  background: color-mix(in srgb, var(--sidebar-accent) 14%, Canvas);
+  border-color: color-mix(in srgb, var(--sidebar-accent) 38%, transparent);
+}
+
+#zotero-ai-sidebar input {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 5px;
+  padding: 8px 10px;
+  border: 1px solid var(--sidebar-line);
+  border-radius: 10px;
+  background: Canvas;
+  color: CanvasText;
+  font: inherit;
+  font-weight: 400;
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+
+#zotero-ai-sidebar input:focus {
+  border-color: var(--sidebar-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sidebar-accent) 12%, transparent);
+}
+
+/* Conversation history */
+#zotero-ai-sidebar .codex-history {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 14px 14px 10px;
+}
+
+#zotero-ai-sidebar .codex-history-header {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 2px 9px;
+  color: var(--sidebar-muted);
+}
+
+#zotero-ai-sidebar .codex-history-header h2 {
+  margin: 0;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: .01em;
+  color: CanvasText;
+}
+
+#zotero-ai-sidebar .codex-history-header .codex-actions {
+  gap: 2px;
+}
+
+#zotero-ai-sidebar .codex-history-scope {
+  font-size: 11.5px;
+  color: var(--sidebar-muted);
+  cursor: pointer;
+  padding-inline: 5px;
+}
+
+#zotero-ai-sidebar .codex-history-scope:hover {
+  background: color-mix(in srgb, CanvasText 6%, transparent);
+}
+
+#zotero-ai-sidebar .codex-history-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 2px 1px 0;
+  scrollbar-width: thin;
+}
+
+#zotero-ai-sidebar .codex-recent {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 10px;
+  display: grid;
+  gap: 8px;
+}
+
+#zotero-ai-sidebar .codex-recent li {
+  min-width: 0;
+}
+
+#zotero-ai-sidebar button.codex-recent-row {
+  width: 100%;
+  min-height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--sidebar-line-soft);
+  border-radius: 13px;
+  background: color-mix(in srgb, Canvas 94%, var(--sidebar-accent));
+  text-align: start;
+  box-shadow: 0 1px 2px var(--sidebar-shadow-color);
+  transition: background-color .16s ease, border-color .16s ease,
+    box-shadow .16s ease, transform .16s ease;
+}
+
+#zotero-ai-sidebar button.codex-recent-row:not(:disabled):hover {
+  background: Canvas;
+  border-color: color-mix(in srgb, var(--sidebar-accent) 30%, Canvas);
+  box-shadow: 0 5px 14px var(--sidebar-shadow-color);
+  transform: translateY(-1px);
+}
+
+#zotero-ai-sidebar button.codex-recent-row:not(:disabled):active {
+  transform: translateY(0);
+}
+
+#zotero-ai-sidebar button.codex-recent-row[aria-current="true"] {
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--sidebar-accent) 14%, Canvas),
+    color-mix(in srgb, var(--sidebar-accent) 6%, Canvas));
+  border-color: color-mix(in srgb, var(--sidebar-accent) 36%, Canvas);
+  color: CanvasText;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--sidebar-accent) 13%, transparent);
+}
+
+#zotero-ai-sidebar .codex-recent-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--sidebar-accent) 9%, transparent);
+  color: var(--sidebar-accent);
+  transition: background .16s ease, color .16s ease, box-shadow .16s ease;
+}
+
+#zotero-ai-sidebar .codex-recent-icon svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.8;
+}
+
+#zotero-ai-sidebar .codex-recent-row[aria-current="true"] .codex-recent-icon {
+  background: linear-gradient(145deg, var(--sidebar-accent-bright), var(--sidebar-accent-deep));
+  color: var(--sidebar-on-accent);
+  box-shadow: 0 3px 8px color-mix(in srgb, var(--sidebar-accent) 26%, transparent);
+}
+
+#zotero-ai-sidebar .codex-recent-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: color-mix(in srgb, CanvasText 92%, Canvas);
+}
+
+#zotero-ai-sidebar :is(.codex-recent-name, .codex-recent-name small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#zotero-ai-sidebar .codex-recent-name small {
+  margin-top: 3px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--sidebar-muted);
+}
+
+#zotero-ai-sidebar .codex-recent-time {
+  flex: none;
+  margin-top: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, CanvasText 5%, transparent);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.55;
+  color: var(--sidebar-muted);
+  white-space: nowrap;
+}
+
+#zotero-ai-sidebar button.codex-history-more {
+  display: inline-flex;
+  align-self: center;
+  align-items: center;
+  gap: 3px;
+  margin: 2px auto 8px;
+  padding: 5px 12px;
+  border: 1px solid color-mix(in srgb, var(--sidebar-accent) 15%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--sidebar-accent) 6%, transparent);
+  color: var(--sidebar-accent-strong);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+#zotero-ai-sidebar button.codex-history-more:not(:disabled):hover {
+  background: color-mix(in srgb, var(--sidebar-accent) 12%, Canvas);
+  border-color: color-mix(in srgb, var(--sidebar-accent) 28%, transparent);
+}
+
+#zotero-ai-sidebar .codex-history-more svg {
+  width: 13px;
+  height: 13px;
+}
+
+#zotero-ai-sidebar .codex-history-body > .codex-empty {
+  margin: 16px 1px;
+  padding: 22px 14px;
+  border: 1px dashed color-mix(in srgb, CanvasText 18%, Canvas);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--sidebar-accent) 3%, Canvas);
+  font-size: 12.5px;
+  line-height: 1.7;
+  text-align: center;
+  color: var(--sidebar-muted);
+}
+
+/* Empty states */
+#zotero-ai-sidebar .codex-watermark,
+#zotero-ai-sidebar .codex-welcome {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  color: var(--sidebar-muted);
+}
+
+#zotero-ai-sidebar .codex-watermark {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  gap: 17px;
+  padding-bottom: min(9vh, 72px);
+}
+
+#zotero-ai-sidebar .codex-welcome {
+  height: 92%;
+  padding: 20px 16px 10vh;
+  text-align: center;
+}
+
+#zotero-ai-sidebar :is(.codex-welcome, .codex-watermark) svg {
+  box-sizing: content-box;
+  width: 52px;
+  height: 52px;
+  padding: 15px;
+  border: 1px solid color-mix(in srgb, var(--sidebar-accent) 15%, Canvas);
+  border-radius: 24px;
+  background: linear-gradient(145deg,
+    color-mix(in srgb, var(--sidebar-accent) 11%, Canvas),
+    color-mix(in srgb, var(--sidebar-accent) 3%, Canvas));
+  color: var(--sidebar-accent);
+  stroke-width: 1.35;
+  opacity: 1;
+  box-shadow: 0 12px 28px color-mix(in srgb, var(--sidebar-accent) 10%, transparent),
+    inset 0 1px 0 light-dark(rgb(255 255 255 / 72%), rgb(255 255 255 / 6%));
+}
+
+#zotero-ai-sidebar .codex-welcome svg {
+  width: 58px;
+  height: 58px;
+  padding: 17px;
+  border-radius: 27px;
+  margin-bottom: 12px;
+}
+
+#zotero-ai-sidebar .codex-watermark span {
+  font-size: 12px;
+  letter-spacing: .035em;
+  color: var(--sidebar-muted);
+}
+
+#zotero-ai-sidebar .codex-welcome-title {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: .01em;
+  line-height: 1.45;
+  color: CanvasText;
+}
+
+#zotero-ai-sidebar .codex-welcome-text {
+  max-width: 310px;
+  font-size: 12.5px;
+  line-height: 1.75;
+  color: var(--sidebar-muted);
+}
+
+#zotero-ai-sidebar .codex-welcome-key {
+  margin-top: 13px;
+  padding: 4px 11px;
+  border: 1px solid var(--sidebar-line);
+  border-radius: 999px;
+  background: color-mix(in srgb, Canvas 78%, transparent);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 550;
+  letter-spacing: .02em;
+  color: var(--sidebar-muted);
+  box-shadow: 0 1px 2px var(--sidebar-shadow-color),
+    inset 0 1px 0 light-dark(rgb(255 255 255 / 68%), rgb(255 255 255 / 5%));
+}
+
+/* Thread header and transcript */
+#zotero-ai-sidebar .codex-thread-bar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--sidebar-line-soft);
+  background: color-mix(in srgb, var(--sidebar-accent) 3%, Canvas);
+}
+
+#zotero-ai-sidebar .codex-thread-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: -.005em;
+  color: color-mix(in srgb, CanvasText 93%, Canvas);
+}
+
+#zotero-ai-sidebar button.codex-sync {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 3px 9px;
+  border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .015em;
+  color: var(--sidebar-positive);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+#zotero-ai-sidebar button.codex-sync::before {
+  content: "";
+  display: inline-block;
+  margin: 0 5px 0 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 14%, transparent);
+}
+
+#zotero-ai-sidebar button.codex-sync:not(:disabled):hover {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+#zotero-ai-sidebar button.codex-sync[data-state="waiting"] {
+  color: var(--sidebar-waiting);
+}
+
+#zotero-ai-sidebar .codex-transcript {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-anchor: none;
+  padding: 16px 14px 22px;
+  scrollbar-width: thin;
+}
+
+#zotero-ai-sidebar .codex-message {
+  box-sizing: border-box;
+  margin-block: 4px 15px;
+  user-select: text;
+  animation: codex-message-in .2s ease-out both;
+}
+
+#zotero-ai-sidebar .codex-message > strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--sidebar-accent) 10%, transparent);
+  color: var(--sidebar-accent-strong);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .055em;
+  line-height: 1.55;
+}
+
+#zotero-ai-sidebar .codex-message > strong::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sidebar-accent) 16%, transparent);
+}
+
+#zotero-ai-sidebar .codex-message:not([data-author="你"]) {
+  width: 100%;
+  max-width: 100%;
+  padding: 13px 16px 15px;
+  border: 1px solid var(--sidebar-line);
+  border-radius: 7px 18px 18px 18px;
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--sidebar-accent) 4%, Canvas),
+    Canvas 72%);
+  box-shadow: 0 6px 20px var(--sidebar-shadow-color);
+}
+
+#zotero-ai-sidebar .codex-message:not([data-author="你"]) .codex-message-body {
+  margin-top: 9px;
+}
+
+#zotero-ai-sidebar .codex-message[data-author="你"] {
+  margin-inline-start: auto;
+  width: fit-content;
+  max-width: 90%;
+  padding: 11px 15px 12px;
+  border-radius: 18px 18px 5px 18px;
+  background: linear-gradient(135deg, var(--sidebar-user-start), var(--sidebar-user-end));
+  color: #ffffff;
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--sidebar-accent) 24%, transparent);
+}
+
+#zotero-ai-sidebar .codex-message[data-author="你"] > strong {
+  display: none;
+}
+
+#zotero-ai-sidebar .codex-message[data-author="你"] .codex-message-body {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+#zotero-ai-sidebar .codex-message-body {
+  margin-top: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.68;
+}
+
+#zotero-ai-sidebar button.codex-older-messages {
+  display: block;
+  margin: 0 auto 13px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--sidebar-surface);
+  color: var(--sidebar-muted);
+  font-size: 11.5px;
+}
+
+/* Live replies, waiting cues and recoverable failures */
+#zotero-ai-sidebar .codex-thinking {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+}
+
+#zotero-ai-sidebar .codex-thinking-dots {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 1em;
+}
+
+#zotero-ai-sidebar .codex-thinking-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sidebar-accent);
+  animation: codex-think-wave 1.25s ease-in-out infinite;
+}
+
+#zotero-ai-sidebar .codex-thinking-dots i:nth-child(2) { animation-delay: .16s; }
+#zotero-ai-sidebar .codex-thinking-dots i:nth-child(3) { animation-delay: .32s; }
+
+#zotero-ai-sidebar .codex-thinking-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+#zotero-ai-sidebar .codex-thinking-label {
+  color: color-mix(in srgb, CanvasText 72%, Canvas);
+  font-weight: 500;
+}
+
+#zotero-ai-sidebar .codex-thinking-elapsed {
+  color: color-mix(in srgb, CanvasText 46%, Canvas);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+#zotero-ai-sidebar .codex-message[data-state="settling"] .codex-thinking-label {
+  color: var(--sidebar-accent-strong);
+}
+
+#zotero-ai-sidebar .codex-message[data-state="slow"] .codex-thinking-label { color: var(--sidebar-waiting); }
+#zotero-ai-sidebar .codex-message[data-state="slow"] .codex-thinking-dots i { background: var(--sidebar-waiting); }
+
+#zotero-ai-sidebar .md-reply.codex-reply-streaming > :is(p, h1, h2, h3, h4, h5, h6):last-child::after {
+  content: "";
+  display: inline-block;
+  width: .42em;
+  height: 1em;
+  margin-inline-start: .24em;
+  vertical-align: -.13em;
+  border-radius: 2px;
+  background: var(--sidebar-accent);
+  animation: codex-caret-blink 1s steps(2, start) infinite;
+}
+
+#zotero-ai-sidebar .codex-reply-issue {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 11px;
+  border: 1px solid color-mix(in srgb, var(--sidebar-danger) 25%, transparent);
+  border-radius: 12px;
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--sidebar-danger) 8%, Canvas),
+    color-mix(in srgb, var(--sidebar-danger) 3%, Canvas));
+  color: CanvasText;
+  white-space: normal;
+}
+
+#zotero-ai-sidebar .codex-issue-mark {
+  display: grid;
+  flex: 0 0 22px;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--sidebar-danger) 15%, Canvas);
+  color: var(--sidebar-danger);
+  font: 700 12px/1 "Segoe UI", sans-serif;
+}
+
+#zotero-ai-sidebar .codex-issue-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+#zotero-ai-sidebar .codex-issue-title {
+  color: var(--sidebar-danger);
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.55;
+}
+
+#zotero-ai-sidebar .codex-issue-detail {
+  color: var(--sidebar-muted);
+  font-size: 12px;
+  line-height: 1.62;
+  overflow-wrap: anywhere;
+}
+
+#zotero-ai-sidebar .codex-reply-issue .codex-retry,
+#zotero-ai-sidebar .codex-reply-note .codex-retry {
+  flex: none;
+  align-self: center;
+  min-height: 25px;
+  padding: 3px 10px;
+  border: 1px solid color-mix(in srgb, var(--sidebar-accent) 27%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, Canvas 86%, transparent);
+  color: var(--sidebar-accent-strong);
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 1px 3px var(--sidebar-shadow-color);
+}
+
+#zotero-ai-sidebar .codex-message[data-state="warning"] .codex-reply-issue {
+  border-color: color-mix(in srgb, var(--sidebar-waiting) 30%, transparent);
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--sidebar-waiting) 9%, Canvas),
+    color-mix(in srgb, var(--sidebar-waiting) 3%, Canvas));
+}
+
+#zotero-ai-sidebar .codex-message[data-state="warning"] :is(.codex-issue-mark, .codex-issue-title) {
+  color: var(--sidebar-waiting);
+}
+
+#zotero-ai-sidebar .codex-message[data-state="warning"] .codex-issue-mark {
+  background: color-mix(in srgb, var(--sidebar-waiting) 17%, Canvas);
+}
+
+#zotero-ai-sidebar .codex-message[data-state="stopped"] .codex-reply-issue {
+  border-color: var(--sidebar-line);
+  background: linear-gradient(135deg, var(--sidebar-surface), color-mix(in srgb, CanvasText 1.5%, Canvas));
+}
+
+#zotero-ai-sidebar .codex-message[data-state="stopped"] :is(.codex-issue-mark, .codex-issue-title) {
+  color: color-mix(in srgb, CanvasText 67%, Canvas);
+}
+
+#zotero-ai-sidebar .codex-message[data-state="stopped"] .codex-issue-mark {
+  background: color-mix(in srgb, CanvasText 9%, Canvas);
+}
+
+#zotero-ai-sidebar .codex-reply-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  margin-top: 12px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--sidebar-waiting) 26%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--sidebar-waiting) 6%, Canvas);
+  white-space: normal;
+}
+
+#zotero-ai-sidebar .codex-reply-note[data-tone="error"] {
+  border-color: color-mix(in srgb, var(--sidebar-danger) 25%, transparent);
+  background: color-mix(in srgb, var(--sidebar-danger) 6%, Canvas);
+}
+
+#zotero-ai-sidebar .codex-reply-note-title {
+  color: var(--sidebar-waiting);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.55;
+}
+
+#zotero-ai-sidebar .codex-reply-note[data-tone="error"] .codex-reply-note-title { color: var(--sidebar-danger); }
+
+#zotero-ai-sidebar .codex-reply-note-detail {
+  flex: 1 1 150px;
+  min-width: 0;
+  color: var(--sidebar-muted);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+/* Paper provenance */
+#zotero-ai-sidebar .codex-paper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--sidebar-muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+#zotero-ai-sidebar .codex-paper svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+  color: var(--sidebar-accent);
+  stroke-width: 1.85;
+}
+
+#zotero-ai-sidebar .codex-paper-label {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--sidebar-accent) 12%, Canvas);
+  color: var(--sidebar-accent-strong);
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: .025em;
+  line-height: 1.55;
+  white-space: nowrap;
+}
+
+#zotero-ai-sidebar .codex-paper-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#zotero-ai-sidebar .codex-composer-paper {
+  margin: 0 2px 5px;
+  padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, var(--sidebar-accent) 16%, transparent);
+  border-radius: 10px;
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--sidebar-accent) 10%, transparent),
+    color-mix(in srgb, var(--sidebar-accent) 4%, transparent));
+  color: var(--sidebar-muted);
+}
+
+#zotero-ai-sidebar .codex-composer-paper .codex-paper-title {
+  color: color-mix(in srgb, CanvasText 86%, Canvas);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+#zotero-ai-sidebar .codex-message-paper {
+  width: fit-content;
+  max-width: 100%;
+  margin-bottom: 8px;
+  padding: 4px 7px;
+  border: 1px solid color-mix(in srgb, var(--sidebar-accent) 13%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--sidebar-accent) 8%, transparent);
+}
+
+#zotero-ai-sidebar .codex-message[data-author="你"] .codex-message-paper {
+  gap: 5px;
+  border-color: color-mix(in srgb, #ffffff 23%, transparent);
+  background: color-mix(in srgb, #ffffff 14%, transparent);
+  color: color-mix(in srgb, #ffffff 88%, transparent);
+}
+
+#zotero-ai-sidebar .codex-message[data-author="你"] .codex-paper svg {
+  color: color-mix(in srgb, #ffffff 84%, transparent);
+}
+
+#zotero-ai-sidebar .codex-message[data-author="你"] .codex-paper-label {
+  background: color-mix(in srgb, #ffffff 18%, transparent);
+  color: #ffffff;
+}
+
+#zotero-ai-sidebar .codex-message[data-author="你"] .codex-paper-title {
+  color: color-mix(in srgb, #ffffff 95%, transparent);
+}
+
+/* Composer */
+#zotero-ai-sidebar .codex-composer {
+  padding: 8px 12px 12px;
+}
+
+#zotero-ai-sidebar .codex-composer-box {
+  border: 1px solid var(--sidebar-line);
+  border-radius: 20px;
+  background: color-mix(in srgb, Canvas 97%, var(--sidebar-accent));
+  padding: 8px 8px 7px;
+  box-shadow: 0 8px 24px var(--sidebar-shadow-color),
+    0 1px 2px var(--sidebar-shadow-color);
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+
+#zotero-ai-sidebar .codex-composer-box:focus-within {
+  border-color: color-mix(in srgb, var(--sidebar-accent) 55%, Canvas);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sidebar-accent) 13%, transparent),
+    0 10px 26px var(--sidebar-shadow-color);
+}
+
+#zotero-ai-sidebar textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 56px;
+  max-height: 32vh;
+  padding: 6px 8px 8px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: CanvasText;
+  caret-color: var(--sidebar-accent);
+  font: inherit;
+  font-size: 14.5px;
+  line-height: 1.65;
+  resize: none;
+}
+
+#zotero-ai-sidebar textarea::placeholder {
+  color: var(--sidebar-muted);
+  opacity: 1;
+}
+
+#zotero-ai-sidebar .codex-composer-box textarea:focus-visible {
+  outline: none;
+}
+
+#zotero-ai-sidebar .codex-composer-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  font-size: 12px;
+}
+
+#zotero-ai-sidebar .codex-composer-tools .codex-actions {
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+#zotero-ai-sidebar .codex-workspace {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 1 auto;
+  max-width: 43%;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: 9px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: start;
+  color: var(--sidebar-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+#zotero-ai-sidebar .codex-workspace svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.8;
+}
+
+#zotero-ai-sidebar .codex-workspace span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#zotero-ai-sidebar .codex-model {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  padding: 3px 4px;
+  color: var(--sidebar-muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+#zotero-ai-sidebar .codex-composer-tools button.codex-button-soft {
+  min-height: 26px;
+  padding: 2px 8px;
+  font-size: 11.5px;
+  box-shadow: none;
+}
+
+#zotero-ai-sidebar button.codex-send {
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 32px;
+  height: 32px;
+  background: linear-gradient(145deg, var(--sidebar-accent-bright), var(--sidebar-accent-deep));
+  color: var(--sidebar-on-accent);
+  font-weight: 700;
+  box-shadow: 0 4px 11px color-mix(in srgb, var(--sidebar-accent) 32%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 24%);
+}
+
+#zotero-ai-sidebar button.codex-send:not(:disabled):hover {
+  background: linear-gradient(145deg, var(--sidebar-accent-bright), var(--sidebar-accent-deep));
+  filter: brightness(1.06) saturate(1.04);
+  transform: translateY(-1px) scale(1.035);
+  box-shadow: 0 6px 15px color-mix(in srgb, var(--sidebar-accent) 38%, transparent);
+}
+
+#zotero-ai-sidebar button.codex-send:not(:disabled):active {
+  transform: translateY(0) scale(.96);
+}
+
+#zotero-ai-sidebar button.codex-send:disabled {
+  background: color-mix(in srgb, CanvasText 8%, Canvas);
+  color: var(--sidebar-muted);
+  opacity: .62;
+  box-shadow: none;
+}
+
+#zotero-ai-sidebar .codex-send svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2;
+}
+
+#zotero-ai-sidebar button.codex-stop {
+  background: light-dark(#1f2937, #f3f4f6);
+  color: light-dark(#ffffff, #111827);
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  box-shadow: 0 4px 10px var(--sidebar-shadow-strong);
+}
+
+#zotero-ai-sidebar button.codex-stop:not(:disabled):hover {
+  background: light-dark(#111827, #ffffff);
+}
+
+#zotero-ai-sidebar .codex-stop svg {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* Provider theme overrides */
+#zotero-ai-sidebar[data-provider="codex"] {
+  --sidebar-accent: light-dark(#0f7da8, #78c8e9);
+  --sidebar-accent-strong: light-dark(#0b648a, #a6defa);
+  --sidebar-accent-bright: light-dark(#1596c3, #8bd7f4);
+  --sidebar-accent-deep: light-dark(#086689, #5cb3d6);
+  --sidebar-user-start: light-dark(#0a739f, #285e77);
+  --sidebar-user-end: light-dark(#1593bf, #327494);
+  --sidebar-on-accent: light-dark(#ffffff, #092132);
+}
+
+/* Markdown replies */
+#zotero-ai-sidebar .md-reply {
+  white-space: normal;
+  min-width: 0;
+  --md-border: color-mix(in srgb, CanvasText 13%, Canvas);
+  --md-fill: color-mix(in srgb, CanvasText 6%, Canvas);
+}
+
+#zotero-ai-sidebar .md-reply :is(p, ul, ol, blockquote, .md-code, .md-table, .md-equation) {
+  margin: .75em 0;
+}
+
+#zotero-ai-sidebar .md-reply :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 700;
+  font-size: 1.05em;
+  line-height: 1.5;
+  margin: 1.05em 0 .42em;
+  letter-spacing: -.005em;
+}
+
+#zotero-ai-sidebar .md-reply h1 { font-size: 1.32em; }
+#zotero-ai-sidebar .md-reply h2 { font-size: 1.16em; }
+#zotero-ai-sidebar .md-reply :is(ol, ul) { padding-inline-start: 1.6em; }
+#zotero-ai-sidebar .md-reply li + li { margin-top: .32em; }
+#zotero-ai-sidebar .md-reply li::marker { color: var(--sidebar-accent); }
+#zotero-ai-sidebar .md-reply li :is(ol, ul) { margin-block: .25em; }
+
+#zotero-ai-sidebar .md-reply a {
+  color: var(--sidebar-accent-strong);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+#zotero-ai-sidebar .md-reply blockquote {
+  padding: .4em .85em;
+  border-inline-start: 3px solid color-mix(in srgb, var(--sidebar-accent) 65%, Canvas);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--sidebar-accent) 5%, transparent);
+  color: color-mix(in srgb, CanvasText 82%, Canvas);
+}
+
+#zotero-ai-sidebar .md-reply hr {
+  border: 0;
+  border-top: 1px solid var(--md-border);
+}
+
+#zotero-ai-sidebar .md-reply > :first-child { margin-top: 0; }
+#zotero-ai-sidebar .md-reply > :last-child { margin-bottom: 0; }
+
+#zotero-ai-sidebar .md-reply :is(.md-equation, .md-table, pre) {
+  display: block;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+#zotero-ai-sidebar .md-reply .md-equation { padding-block: .3em; }
+
+#zotero-ai-sidebar .md-reply .md-equation math {
+  width: max-content;
+  margin: 0 auto;
+  font-size: 1.15em;
+}
+
+#zotero-ai-sidebar .md-reply .md-inline-math {
+  display: inline-block;
+  vertical-align: middle;
+  overflow-x: auto;
+  max-width: 100%;
+  scrollbar-width: thin;
+}
+
+#zotero-ai-sidebar .md-reply :is(.md-code, .md-table) {
+  border: 1px solid var(--md-border);
+  background: Canvas;
+  border-radius: 10px;
+  box-shadow: 0 1px 2px var(--sidebar-shadow-color);
+}
+
+#zotero-ai-sidebar .md-reply table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+  overflow-wrap: normal;
+}
+
+#zotero-ai-sidebar .md-reply :is(th, td) {
+  min-width: 3em;
+  text-align: start;
+  padding: 6px 9px;
+  vertical-align: top;
+}
+
+#zotero-ai-sidebar .md-reply :is(th, td) + :is(th, td) {
+  border-inline-start: 1px solid var(--md-border);
+}
+
+#zotero-ai-sidebar .md-reply td { border-top: 1px solid var(--md-border); }
+#zotero-ai-sidebar .md-reply tbody tr:nth-child(even) { background: var(--sidebar-surface); }
+#zotero-ai-sidebar .md-reply th {
+  background: color-mix(in srgb, var(--sidebar-accent) 7%, Canvas);
+  font-weight: 650;
+}
+
+#zotero-ai-sidebar .md-reply code {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 13px;
+}
+
+#zotero-ai-sidebar .md-reply :not(pre) > code,
+#zotero-ai-sidebar .md-reply > code {
+  padding: .1em .34em;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--sidebar-accent) 9%, Canvas);
+  color: var(--sidebar-accent-strong);
+}
+
+#zotero-ai-sidebar .md-reply pre {
+  margin: 0;
+  padding: 10px;
+  line-height: 1.55;
+  white-space: pre;
+  tab-size: 4;
+}
+
+#zotero-ai-sidebar .md-code-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 5px 2px 10px;
+  color: var(--sidebar-muted);
+  background: color-mix(in srgb, var(--sidebar-accent) 4%, var(--sidebar-surface));
+  border-bottom: 1px solid var(--md-border);
+  border-radius: 10px 10px 0 0;
+  font-size: 12px;
+  user-select: none;
+}
+
+#zotero-ai-sidebar .md-code-bar button { flex: none; }
+#zotero-ai-sidebar .md-code .hljs-comment { color: var(--sidebar-muted); font-style: italic; }
+#zotero-ai-sidebar .md-code :is(.hljs-keyword, .hljs-selector-tag, .hljs-meta) { color: light-dark(#8c3199, #dda0ff); }
+#zotero-ai-sidebar .md-code :is(.hljs-string, .hljs-attr, .hljs-regexp) { color: light-dark(#126548, #94dfba); }
+#zotero-ai-sidebar .md-code :is(.hljs-number, .hljs-literal, .hljs-variable) { color: light-dark(#a34412, #ffbc87); }
+#zotero-ai-sidebar .md-code :is(.hljs-title, .hljs-built_in, .hljs-type, .hljs-name) { color: var(--sidebar-accent); }
+
+/* Motion */
+@keyframes codex-message-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes codex-panel-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes codex-think-wave {
+  0%, 70%, 100% { opacity: .28; transform: translateY(0) scale(.88); }
+  35% { opacity: 1; transform: translateY(-3px) scale(1); }
+}
+
+@keyframes codex-caret-blink {
+  0%, 48% { opacity: 1; }
+  50%, 100% { opacity: .18; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #zotero-ai-sidebar *,
+  #zotero-ai-sidebar *::before,
+  #zotero-ai-sidebar *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+  #zotero-ai-sidebar .codex-thinking-dots i { animation: none; opacity: .68; }
+  #zotero-ai-sidebar .md-reply.codex-reply-streaming > :is(p, h1, h2, h3, h4, h5, h6):last-child::after { animation: none; opacity: .82; }
+}
+
+/* Compact sidebars */
+@container (max-width: 340px) {
+  #zotero-ai-sidebar .codex-header { gap: 4px; padding: 6px 8px; }
+  #zotero-ai-sidebar .codex-header > .codex-actions { gap: 0; padding: 1px; }
+  #zotero-ai-sidebar .codex-actions { gap: 0; }
+  #zotero-ai-sidebar button.codex-icon { width: 27px; height: 27px; border-radius: 8px; }
+  #zotero-ai-sidebar .codex-brand { padding: 2px; }
+  #zotero-ai-sidebar .codex-provider { padding-right: 17px; }
+  #zotero-ai-sidebar .codex-settings,
+  #zotero-ai-sidebar .codex-project { margin: 8px 8px 0; padding: 10px; border-radius: 13px; }
+  #zotero-ai-sidebar .codex-history { padding: 10px 8px 8px; }
+  #zotero-ai-sidebar .codex-history-header { padding-inline: 2px; }
+  #zotero-ai-sidebar button.codex-recent-row { gap: 7px; padding: 8px; border-radius: 12px; }
+  #zotero-ai-sidebar .codex-recent-icon { width: 26px; height: 26px; border-radius: 8px; }
+  #zotero-ai-sidebar .codex-recent-time { padding-inline: 4px; }
+  #zotero-ai-sidebar .codex-thread-bar { gap: 6px; padding: 8px 10px; }
+  #zotero-ai-sidebar .codex-thread-name { font-size: 12.5px; }
+  #zotero-ai-sidebar .codex-transcript { padding: 12px 9px 18px; }
+  #zotero-ai-sidebar .codex-message:not([data-author="你"]) { padding: 11px 12px 13px; border-radius: 6px 15px 15px 15px; }
+  #zotero-ai-sidebar .codex-message[data-author="你"] { max-width: 94%; padding: 10px 12px 11px; }
+  #zotero-ai-sidebar .codex-composer { padding: 7px 8px 9px; }
+  #zotero-ai-sidebar .codex-composer-box { padding: 7px; border-radius: 18px; }
+  #zotero-ai-sidebar .codex-workspace { max-width: 35%; padding-inline: 4px; }
+  #zotero-ai-sidebar .codex-model { padding-inline: 2px; }
+  #zotero-ai-sidebar .codex-paper { gap: 4px; }
+  #zotero-ai-sidebar .codex-paper-label { padding-inline: 4px; letter-spacing: 0; }
+  #zotero-ai-sidebar .codex-composer-paper { padding-inline: 6px; }
+}

@@ -1,0 +1,9 @@
+# 本地内部文档与备份，不随仓库发布
+交接文档_*.md
+项目总结与发布计划.md
+*.log
+.DS_Store
+Thumbs.db
+
+# 依赖安装目录（仅在重新构建渲染依赖时需要）
+.md-build/node_modules/

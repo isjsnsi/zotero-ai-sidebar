@@ -1,0 +1,19 @@
+{
+  "addons": {
+    "ai-sidebar@zotero-local": {
+      "updates": [
+        {
+          "version": "3.8.2",
+          "update_link": "https://github.com/isjsnsi/zotero-ai-sidebar/releases/download/v3.8.2/zotero-ai-sidebar.xpi",
+          "update_hash": "sha256:44da5e35016d77b907001f31f1695265d6111e240a8078efb3901f9df389e305",
+          "applications": {
+            "zotero": {
+              "strict_min_version": "10.0",
+              "strict_max_version": "10.0.*"
+            }
+          }
+        }
+      ]
+    }
+  }
+}
